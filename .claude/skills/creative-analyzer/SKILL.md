@@ -276,4 +276,5 @@ Quote the `rca check` and `rca export` summary lines. Never claim a step passed 
 - Contact sheet labels sit in a strip above each frame. Status-bar detail is visible, so check it.
 - Do not send keystrokes to GUI windows, because they may land in the user's chat apps. Use the CLI, and `scripts/muse.mjs` for Muse; it targets its own tab.
 - Plain UI-only ads felt flat to the user. They want small stories with AI people and settings, text and music only, and enough scenes.
+- First character photo came out as a studio AI portrait: grey backdrop, big glassy eyes, perfect symmetry. The user said "không thật". Causes: idealised words in the description ("large round eyes", "full lips") and a studio setup. Write ordinary features with 1–2 real quirks, such as a mole, uneven brows or a crooked tooth. Step A now asks for a candid phone snapshot in daylight with real skin.
 - Muse makes AI clips of hands and phones on request, but the phone screen it draws is not the real app. Keep real UI to `app` scenes.
