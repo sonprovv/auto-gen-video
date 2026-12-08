@@ -159,7 +159,10 @@ target/release/rca.exe briefs output/<slug> --profile output/<slug>/profile.json
 Ratios, duration and language are chosen **here**; export has no ratio option. Read `output/<slug>/briefs_prompt.md` and write `output/<slug>/briefs.txt`.
 
 - **Storyboard.** It runs contiguously from 0 to the duration. At least one demo scene must use a real `screenshot` or `screen_recording` asset_id.
-- **Missing shots.** A shot that needs footage you do not have gets `asset_id: null`. Describe it exactly in `missing_assets` and set `status: "needs_assets"`. In `prompt_en`, write it as "(footage to be supplied: …)". Never invent an asset id.
+- **Missing shots.** A shot that needs footage you do not have:
+  - gets `asset_id: null` and a `fallback_asset_id`, the closest real asset (also listed in `asset_ids`), so Muse can make a first version now. Muse handles stand-ins well.
+  - is described exactly in `missing_assets`, with `status: "needs_assets"`.
+  - Never invent an asset id. The export tells Muse which stand-ins to use, so `prompt_en` only describes the intended shot.
 - **status.** `ready` only if every shot comes from attached assets or plain generated graphics.
 - **Prompts** are ratio-neutral: no "vertical", "16:9" and so on. The export adds a format line for each ratio. On-screen text is exact, in the ad language.
 - **The negative prompt** lists the not_transferable items and the prohibited claims. Phrase offers generically ("no prices, offers or trial wording") so the offer-word check does not fire on the ban itself.
@@ -173,6 +176,8 @@ target/release/rca.exe export output/<slug> --copy-assets
 ```
 
 The output has one folder per concept × ratio: `output/<slug>/export/creatives/<concept>_<ratio>/` (e.g. `c1_9x16`), holding `prompt.txt`, `storyboard.json` and `brief.md`. The whole set is also in `muse_input.json`, `prompts.csv` and `prompts.txt`.
+
+`export/muse_batch.md` is what the user sends to Muse. It is one message for all creatives, and the user attaches the files in `export/assets` once. Muse (muse.ai) is Meta's personal agent: it has no public API, and its terms require a person to review actions. So never automate submission; give the user the batch file.
 
 The tool never submits to Muse. Optionally show the result: `target/release/rca-desktop.exe <absolute project path>`.
 
@@ -198,7 +203,7 @@ Write the report in the user's language (Vietnamese for this user). If the reque
 - 3–5 DNA findings, including what must not be copied;
 - each concept with its status, and for `needs_assets`, exactly what to film or capture;
 - features seen in real screenshots that the listing does not confirm;
-- the export path.
+- the export path, with `muse_batch.md` and the drafts attached (Telegram can send files).
 
 Quote the `rca check` and `rca export` summary lines. Never claim a step passed unless `rca check` said OK.
 

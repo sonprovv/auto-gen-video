@@ -91,6 +91,14 @@ node scripts\render-draft.mjs output\du_an\export\creatives\c2_9x16 --video-star
 
 Kết quả nằm ở `draft.mp4` trong thư mục creative. `--video-start` bỏ qua đoạn đầu của video quay màn hình.
 
+## Gửi Muse
+
+Muse (muse.ai) là agent cá nhân của Meta, không có API công khai. Điều khoản của nó yêu cầu có người duyệt, nên tool không tự gửi.
+
+Mỗi lần export có thêm `export/muse_batch.md`: một tin nhắn cho cả lô creative. Dán phần dưới dòng `---` vào Muse, rồi đính kèm mọi file trong `export/assets`. Trong app, nút **Copy cả lô cho Muse** chép sẵn phần đó.
+
+Cảnh nào chưa có footage thì brief ghi `fallback_asset_id` (asset tạm). Muse dùng asset này để làm bản đầu ngay; có footage thật thì làm lại.
+
 ## Dùng
 
 ```powershell

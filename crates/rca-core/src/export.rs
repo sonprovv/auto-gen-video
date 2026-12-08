@@ -132,6 +132,12 @@ pub fn export(project: &Path, copy_assets: bool) -> Result<ExportSummary> {
     fs::write(&csv_path, prompts_csv(&creatives)).at(&csv_path)?;
     let txt_path = out.join("prompts.txt");
     fs::write(&txt_path, prompts_txt(&creatives)).at(&txt_path)?;
+    let batch_path = out.join("muse_batch.md");
+    fs::write(
+        &batch_path,
+        muse_batch(&project_id, &creatives, &manifest, copy_assets),
+    )
+    .at(&batch_path)?;
     write_json(&out.join("report.json"), &summary)?;
     Ok(summary)
 }
@@ -170,6 +176,13 @@ fn expand(brief: &Value, ratio: &str, request: &BriefsRequest, manifest: &AssetM
     if !attachments.is_empty() {
         prompt.push_str(&format!("\nAttached assets: {}.", attachments.join(", ")));
     }
+    let stand_ins = fallback_lines(brief);
+    if !stand_ins.is_empty() {
+        prompt.push_str(&format!(
+            "\nFootage not filmed yet, use these attached stand-ins for now: {}.",
+            stand_ins.join("; ")
+        ));
+    }
     if let Some(neg) = brief["negative_prompt"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
@@ -196,6 +209,81 @@ fn expand(brief: &Value, ratio: &str, request: &BriefsRequest, manifest: &AssetM
         "missing_assets": brief["missing_assets"],
         "status": brief["status"],
     })
+}
+
+/// "0–4s: screenshot_store_1" for each scene waiting on footage that names
+/// a stand-in asset.
+fn fallback_lines(brief: &Value) -> Vec<String> {
+    brief["storyboard"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|s| s["asset_id"].is_null())
+        .filter_map(|s| {
+            s["fallback_asset_id"]
+                .as_str()
+                .map(|fb| format!("{}–{}s: {fb}", secs(&s["start_sec"]), secs(&s["end_sec"])))
+        })
+        .collect()
+}
+
+/// One message asking Muse for every creative in order, with the list of
+/// files to attach once. Saves pasting each prompt separately.
+fn muse_batch(
+    project_id: &str,
+    creatives: &[Value],
+    manifest: &AssetManifest,
+    copied: bool,
+) -> String {
+    let mut used: Vec<&str> = creatives
+        .iter()
+        .flat_map(|c| str_list(c, "asset_ids"))
+        .collect();
+    used.sort_unstable();
+    used.dedup();
+    let files: Vec<String> = used
+        .iter()
+        .filter_map(|id| manifest.get(id))
+        .map(|a| {
+            let original = Path::new(&a.file);
+            let ext = original
+                .extension()
+                .map(|e| e.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let name = if copied {
+                format!("assets/{}.{ext}", a.asset_id)
+            } else {
+                a.file.clone()
+            };
+            let desc = a.description.trim();
+            if desc.is_empty() {
+                format!("- {} → `{name}`", a.asset_id)
+            } else {
+                format!("- {} → `{name}`: {desc}", a.asset_id)
+            }
+        })
+        .collect();
+    let mut out = format!(
+        "# Muse batch: {project_id}, {n} videos\n\n\
+         Paste everything below the line into Muse as one message and attach the files listed under \"Attached files\" (they are in this export folder).\n\n---\n\n\
+         Please make the {n} videos below, one at a time, in this order. Each numbered section is a separate video: follow its prompt exactly, use only the attached files it names, keep the attached app UI as captured, and send each finished video (MP4) before starting the next. Name each video with its creative id.\n\n\
+         ## Attached files\n{}\n",
+        files.join("\n"),
+        n = creatives.len()
+    );
+    for (i, c) in creatives.iter().enumerate() {
+        out.push_str(&format!(
+            "\n## {}/{} · {} · {} · {}\n{}\n",
+            i + 1,
+            creatives.len(),
+            c["creative_id"].as_str().unwrap_or(""),
+            c["title"].as_str().unwrap_or(""),
+            c["aspect_ratio"].as_str().unwrap_or(""),
+            c["prompt"].as_str().unwrap_or("").trim()
+        ));
+    }
+    out
 }
 
 fn fmt_secs(s: f64) -> String {
@@ -261,7 +349,10 @@ fn brief_markdown(brief: &Value, c: &Value) -> String {
             cell(&sc["visual"]),
             cell(&sc["on_screen_text"]),
             cell(&sc["voiceover"]),
-            cell(&sc["asset_id"])
+            match (sc["asset_id"].as_str(), sc["fallback_asset_id"].as_str()) {
+                (None, Some(fb)) => format!("(chưa có, tạm dùng {})", fb.replace('|', "\\|")),
+                _ => cell(&sc["asset_id"]),
+            }
         ));
     }
     md.push_str(&format!(

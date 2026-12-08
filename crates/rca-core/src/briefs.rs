@@ -465,6 +465,7 @@ fn brief_semantics(
         let mut demo_with_footage = false;
         let mut has_demo = false;
         let mut has_cta = false;
+        let mut has_fallback = false;
         for (j, s) in scenes.iter().enumerate() {
             let spath = format!("{path}.storyboard[{j}]");
             let (Some(start), Some(end)) = (s["start_sec"].as_f64(), s["end_sec"].as_f64()) else {
@@ -505,7 +506,35 @@ fn brief_semantics(
                     }
                 }
             }
+            if let Some(fb) = s["fallback_asset_id"].as_str() {
+                has_fallback = true;
+                if s["asset_id"].is_string() {
+                    f.warn(
+                        format!("{spath}.fallback_asset_id"),
+                        "the scene already has an asset_id; a fallback is only for scenes waiting on footage",
+                    );
+                }
+                if manifest.get(fb).is_none() {
+                    f.error(
+                        format!("{spath}.fallback_asset_id"),
+                        format!("unknown asset id \"{fb}\""),
+                    );
+                } else if !listed.contains(&fb) {
+                    f.warn(
+                        format!("{spath}.fallback_asset_id"),
+                        format!(
+                            "\"{fb}\" is used but not in asset_ids, so it will not be attached"
+                        ),
+                    );
+                }
+            }
             has_demo |= role == "demo";
+        }
+        if status == "needs_assets" && !has_fallback {
+            f.warn(
+                format!("{path}.storyboard"),
+                "needs_assets but no scene has a fallback_asset_id; add stand-ins so Muse can make a first version now",
+            );
         }
         if !scenes.is_empty() && duration > 0.0 && (cursor - duration).abs() > TOLERANCE {
             f.error(

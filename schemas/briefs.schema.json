@@ -40,7 +40,8 @@
                 "camera": { "type": ["string", "null"] },
                 "on_screen_text": { "type": ["string", "null"] },
                 "voiceover": { "type": ["string", "null"] },
-                "asset_id": { "type": ["string", "null"] }
+                "asset_id": { "type": ["string", "null"] },
+                "fallback_asset_id": { "type": ["string", "null"] }
               }
             }
           },

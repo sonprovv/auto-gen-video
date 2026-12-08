@@ -129,8 +129,10 @@ scenes.forEach((s, i) => {
   const text = isCta ? "" : captionLines(s.on_screen_text, capWrap);
   const capFile = `cap_${i}.txt`;
   writeFileSync(join(work, capFile), text);
-  const src = s.asset_id ? assetPath(s.asset_id) : null;
-  if (s.asset_id && !src) console.warn(`  scene ${i}: asset ${s.asset_id} not in export/assets, drawing a placeholder`);
+  // A scene waiting on footage uses its stand-in, like the Muse prompt says.
+  const assetId = s.asset_id || s.fallback_asset_id || null;
+  const src = assetId ? assetPath(assetId) : null;
+  if (assetId && !src) console.warn(`  scene ${i}: asset ${assetId} not in export/assets, drawing a placeholder`);
   const inputs = [];
   let graph;
 
@@ -177,7 +179,7 @@ scenes.forEach((s, i) => {
   graph += (text ? `,${caption(capFile)}` : "") + `,fade=t=in:st=0:d=0.15,format=yuv420p[out]`;
   run(ffmpeg, ["-y", "-hide_banner", "-loglevel", "error", ...inputs, "-filter_complex", graph, "-map", "[out]", "-t", String(dur), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", seg], work);
   segments.push(seg);
-  console.log(`  ${String(s.start_sec).padStart(4)}–${s.end_sec}s ${s.role.padEnd(9)} ${s.asset_id || "(graphic)"}`);
+  console.log(`  ${String(s.start_sec).padStart(4)}–${s.end_sec}s ${s.role.padEnd(9)} ${assetId ? assetId + (s.asset_id ? "" : " (stand-in)") : "(graphic)"}`);
 });
 
 writeFileSync(join(work, "list.txt"), segments.map((s) => `file '${s}'`).join("\n"));

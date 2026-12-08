@@ -200,19 +200,26 @@ fn briefs_and_export_flow() {
         "ready",
         &[],
     );
-    let c2 = brief(
+    let mut c2 = brief(
         "c2",
         timeline("logo"),
-        &["logo"],
+        &["logo", "demo_man_hinh"],
         "needs_assets",
         &["screen recording of notification glow"],
     );
+    // The hook waits on footage; the screen recording stands in meanwhile.
+    c2["storyboard"][0]["fallback_asset_id"] = json!("demo_man_hinh");
     write(
         &project.join("briefs.json"),
         &json!({"schema_version": "1.0", "mode": "app_ads", "language": "en", "duration_sec": 15, "briefs": [c1, c2]}),
     );
     let result = check_project(&project).unwrap();
     assert!(result.briefs.status.is_usable(), "{:#?}", result.briefs);
+    assert!(
+        result.briefs.warnings.is_empty(),
+        "{:#?}",
+        result.briefs.warnings
+    );
     assert!(!project.join("briefs_fix_prompt.md").exists());
 
     let s = export(&project, true).unwrap();
@@ -244,8 +251,24 @@ fn briefs_and_export_flow() {
     assert!(
         md.contains("needs_assets")
             && md.contains("Còn thiếu asset")
-            && md.contains("| 3–9s | demo"),
+            && md.contains("| 3–9s | demo")
+            && md.contains("(chưa có, tạm dùng demo_man_hinh)"),
         "{md}"
+    );
+    let c2_prompt = fs::read_to_string(out.join("creatives/c2_9x16/prompt.txt")).unwrap();
+    assert!(
+        c2_prompt.contains("use these attached stand-ins for now: 0–3s: demo_man_hinh."),
+        "{c2_prompt}"
+    );
+    let batch = fs::read_to_string(out.join("muse_batch.md")).unwrap();
+    assert!(batch.contains("make the 6 videos below"), "{batch}");
+    assert!(
+        batch.contains("- demo_man_hinh → `assets/demo_man_hinh.mp4`"),
+        "{batch}"
+    );
+    assert!(
+        batch.contains("## 6/6 · c2_1x1 · Brief c2 · 1:1"),
+        "{batch}"
     );
     let csv = fs::read_to_string(out.join("prompts.csv")).unwrap();
     assert!(csv.starts_with('\u{feff}'));

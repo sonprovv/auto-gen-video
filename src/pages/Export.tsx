@@ -16,8 +16,12 @@ export default function Export({ view, onView }: { view: ProjectView; onView: (v
     <>
       <Section title="Xuất gói cho Muse">
         <p className="hint">
-          Mỗi brief tách thành từng tỷ lệ. Ghi ra <code>export/</code>: muse_input.json, prompts.csv (mở được bằng Excel), prompts.txt, và mỗi
-          creative một thư mục có prompt.txt, storyboard.json, brief.md. Phần mềm <b>không tự gửi đơn</b>: bạn tự dán prompt và đính kèm asset trên Muse.
+          Mỗi brief tách thành từng tỷ lệ. Ghi ra <code>export/</code>: muse_batch.md (một tin nhắn cho cả lô), muse_input.json, prompts.csv (mở
+          được bằng Excel), prompts.txt, và mỗi creative một thư mục có prompt.txt, storyboard.json, brief.md. Phần mềm <b>không tự gửi đơn</b>: bạn
+          dán vào Muse và đính kèm asset.
+        </p>
+        <p className="hint">
+          Nhanh nhất: bấm <b>Copy cả lô cho Muse</b>, dán vào Muse thành một tin nhắn, rồi đính kèm mọi file trong <code>export/assets</code>.
         </p>
         <label className="check">
           <input type="checkbox" checked={copyAssets} onChange={(e) => setCopyAssets(e.target.checked)} /> Chép asset được dùng vào export/assets
@@ -26,6 +30,18 @@ export default function Export({ view, onView }: { view: ProjectView; onView: (v
           <Action kind="primary" disabled={!briefsReady} onRun={async () => onView(await api.exportPackage(view.path, copyAssets))}>
             Xuất gói
           </Action>
+          {s && (
+            <Action
+              onRun={async () => {
+                const text = await api.readText(view.path, "export/muse_batch.md");
+                // Only the part addressed to Muse, after the instructions line.
+                const cut = text.indexOf("\n---\n");
+                await copyText(cut >= 0 ? text.slice(cut + 5).trim() : text);
+              }}
+            >
+              Copy cả lô cho Muse
+            </Action>
+          )}
           {s && <Action onRun={() => api.openInExplorer(view.path, "export")}>Mở thư mục export</Action>}
           <Action onRun={() => api.openService("muse")}>Mở Muse</Action>
         </div>
