@@ -1,0 +1,5 @@
+/target
+/output
+/tools
+*.log
+.env

@@ -1,0 +1,15 @@
+[package]
+name = "rca-cli"
+description = "Command-line front end for Rust Creative Analyzer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "rca"
+path = "src/main.rs"
+
+[dependencies]
+rca-core.workspace = true
+clap.workspace = true
+serde_json.workspace = true

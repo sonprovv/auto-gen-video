@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rca/reference_analysis/1.0",
+  "title": "reference_analysis",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "video_id", "mode", "duration_sec", "coverage", "summary", "scenes", "creative", "creative_patterns", "limitations"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "video_id": { "type": "string" },
+    "mode": { "enum": ["app_ads", "tiktok"] },
+    "duration_sec": { "type": "number", "minimum": 0 },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frames", "audio", "full_video"],
+      "properties": {
+        "frames": { "type": "boolean" },
+        "audio": { "type": "boolean" },
+        "full_video": { "type": "boolean" }
+      }
+    },
+    "summary": { "type": "string" },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "start_sec", "end_sec", "subjects", "action", "camera", "visual_style", "overlay_text", "audio_description", "role", "evidence", "confidence"],
+        "properties": {
+          "id": { "type": "string" },
+          "start_sec": { "type": "number", "minimum": 0 },
+          "end_sec": { "type": "number", "minimum": 0 },
+          "subjects": { "type": "array", "items": { "type": "string" } },
+          "action": { "type": "string" },
+          "camera": { "type": ["string", "null"] },
+          "visual_style": { "type": "array", "items": { "type": "string" } },
+          "overlay_text": { "type": ["string", "null"] },
+          "audio_description": { "type": ["string", "null"] },
+          "role": { "enum": ["hook", "demo", "benefit", "usp", "cta", "highlight", "loop", "transition", "other"] },
+          "evidence": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "confidence": { "enum": ["low", "medium", "high"] }
+        }
+      }
+    },
+    "creative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hook", "usp", "demo", "cta", "pacing", "style"],
+      "properties": {
+        "hook": { "type": ["string", "null"] },
+        "usp": { "type": ["string", "null"] },
+        "demo": { "type": ["string", "null"] },
+        "cta": { "type": ["string", "null"] },
+        "pacing": { "type": ["string", "null"] },
+        "style": { "type": ["string", "null"] }
+      }
+    },
+    "tiktok": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "highlight": { "type": ["string", "null"] },
+        "satisfying_actions": { "type": "array", "items": { "type": "string" } },
+        "loop": { "type": ["string", "null"] },
+        "retention_notes": { "type": ["string", "null"] }
+      }
+    },
+    "app_ads": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "benefit_framing": { "type": ["string", "null"] },
+        "ui_presentation": { "type": ["string", "null"] },
+        "cta": { "type": ["string", "null"] },
+        "message": { "type": ["string", "null"] }
+      }
+    },
+    "creative_patterns": { "type": "array", "items": { "type": "string" } },
+    "limitations": { "type": "array", "items": { "type": "string" } }
+  }
+}
