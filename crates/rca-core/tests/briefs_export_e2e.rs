@@ -153,7 +153,7 @@ fn briefs_and_export_flow() {
         "ready",
         &[],
     );
-    bad["prompt_en"] = json!("Create a 15-second ad with a free trial banner and 50% off, then show the logo and Download Now.");
+    bad["prompt_en"] = json!("Create a 15-second vertical ad with a free trial banner and 50% off, then show the logo and Download Now.");
     write(
         &project.join("briefs.json"),
         &json!({"schema_version": "1.0", "mode": "app_ads", "language": "en", "duration_sec": 15, "briefs": [bad]}),
@@ -175,6 +175,12 @@ fn briefs_and_export_flow() {
         .warnings
         .iter()
         .any(|w| w.message.contains("free trial")));
+    // One prompt serves three ratios, so naming an orientation is flagged.
+    assert!(result
+        .briefs
+        .warnings
+        .iter()
+        .any(|w| w.path.ends_with("prompt_en") && w.message.contains("\"vertical\"")));
     assert!(project.join("briefs_fix_prompt.md").is_file());
     assert!(export(&project, false).is_err());
 

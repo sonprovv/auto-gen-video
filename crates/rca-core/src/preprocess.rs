@@ -207,6 +207,9 @@ pub enum Progress<'a> {
 pub fn collect_inputs(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for p in paths {
+        // Absolute, so package.json still points at the source when the
+        // project is opened from another folder or by the desktop app.
+        let p = &std::path::absolute(p).unwrap_or_else(|_| p.clone());
         if p.is_dir() {
             walk(p, &mut out);
         } else {

@@ -27,7 +27,7 @@ pub use error::{RcaError, Result};
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever preprocessing output changes, so cached packages are rebuilt.
-pub const PREPROCESS_VERSION: &str = "1";
+pub const PREPROCESS_VERSION: &str = "2";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

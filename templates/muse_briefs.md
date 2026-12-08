@@ -27,7 +27,7 @@ Bạn là creative director. Dựa trên Creative DNA, profile và danh sách as
 4. Phần demo phải dùng asset thật: ghi đúng asset_id từ danh sách trên. Không yêu cầu Muse vẽ UI giả. Không dùng logo, nhân vật hay nhạc của bên khác.
 5. Thiếu asset cần thiết thì đặt "status": "needs_assets" và liệt kê thứ còn thiếu trong "missing_assets". Chỉ đặt "ready" khi mọi asset cần dùng đã có.
 6. "ratio_notes": với mỗi tỷ lệ {{ratios}}, ghi một dòng về cách bố cục lại (vùng an toàn, chỗ đặt chữ, crop UI).
-7. "prompt_en": prompt tiếng Anh đầy đủ để dán vào Muse, mô tả cả timeline, nêu asset_id cần đính kèm. Chữ trên màn hình và voice dùng ngôn ngữ {{language}}, ghi chính xác từng chữ. "prompt_vi": bản tiếng Việt cùng nội dung (hoặc null).
+7. "prompt_en": prompt tiếng Anh đầy đủ để dán vào Muse, mô tả cả timeline, nêu asset_id cần đính kèm. Chữ trên màn hình và voice dùng ngôn ngữ {{language}}, ghi chính xác từng chữ. Không ghi hướng hay tỷ lệ (vertical, horizontal, 9:16...) trong prompt: cùng một prompt dùng cho mọi tỷ lệ và phần mềm tự thêm dòng định dạng cho từng tỷ lệ. "prompt_vi": bản tiếng Việt cùng nội dung (hoặc null).
 8. "negative_prompt" nêu điều cấm. "acceptance_criteria" là các điều kiện để người duyệt kiểm tra video Muse trả về.
 
 ## Định dạng trả lời

@@ -304,6 +304,21 @@ fn asset_ids(m: &AssetManifest) -> String {
     }
 }
 
+/// Orientation or ratio words that must not appear in a prompt shared by
+/// several ratios.
+const RATIO_WORDS: &[&str] = &[
+    "vertical",
+    "horizontal",
+    "portrait",
+    "landscape",
+    "9:16",
+    "16:9",
+    "1:1",
+    "4:5",
+    "video dọc",
+    "video ngang",
+];
+
 /// Words that usually mean a price or offer the profile has to back up.
 const OFFER_WORDS: &[&str] = &[
     "$",
@@ -552,6 +567,24 @@ fn brief_semantics(
                     .collect();
                 if !hits.is_empty() {
                     f.warn(path.clone(), format!("mentions {hits:?} but the profile states no pricing: check the offer is real"));
+                }
+            }
+            // One prompt is reused for every ratio and the export appends
+            // the format, so a ratio named in the prompt contradicts it.
+            if r.ratios.len() > 1 {
+                for key in ["prompt_en", "prompt_vi"] {
+                    let text = b[key].as_str().unwrap_or("").to_lowercase();
+                    let hits: Vec<&str> = RATIO_WORDS
+                        .iter()
+                        .copied()
+                        .filter(|w| text.contains(w))
+                        .collect();
+                    if !hits.is_empty() {
+                        f.warn(
+                            format!("{path}.{key}"),
+                            format!("mentions {hits:?}; the same prompt is exported for {} and each gets its own format line, so leave orientation and ratio out", r.ratios.join(", ")),
+                        );
+                    }
                 }
             }
         }

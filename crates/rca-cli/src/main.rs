@@ -124,6 +124,8 @@ enum Command {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum ModeArg {
+    /// Also accepts `app_ads`, the spelling used in the JSON files.
+    #[value(alias = "app_ads")]
     AppAds,
     Tiktok,
 }
