@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rca-core", "crates/rca-cli"]
+members = ["crates/rca-core", "crates/rca-cli", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

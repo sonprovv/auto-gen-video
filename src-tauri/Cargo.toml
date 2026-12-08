@@ -1,0 +1,23 @@
+[package]
+name = "rca-desktop"
+description = "Desktop UI for Rust Creative Analyzer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "rca_desktop_lib"
+# Desktop only: staticlib/cdylib are for mobile and on windows-gnu the
+# cdylib exceeds the 65535 exported-symbol limit.
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+rca-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"

@@ -10,6 +10,18 @@ use crate::prompt::{SCHEMA_APP_PROFILE, SCHEMA_TIKTOK_PROFILE};
 use crate::schema::validate;
 use crate::Mode;
 
+pub const EXAMPLE_APP_PROFILE: &str = include_str!("../../../examples/app_profile.example.json");
+pub const EXAMPLE_TIKTOK_PROFILE: &str =
+    include_str!("../../../examples/tiktok_profile.example.json");
+
+/// Starting point for a new profile of the given mode.
+pub fn example_profile(mode: Mode) -> &'static str {
+    match mode {
+        Mode::AppAds => EXAMPLE_APP_PROFILE,
+        Mode::Tiktok => EXAMPLE_TIKTOK_PROFILE,
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Profile {
     pub path: PathBuf,

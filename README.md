@@ -11,7 +11,7 @@ Máy không chạy AI local. Rust + FFmpeg lo phần dữ liệu, ChatGPT Web ph
 | 1 | Lõi tiền xử lý (CLI): metadata, phân cảnh, frame, contact sheet, prompt Template A | ✅ |
 | 2 | Kiểm tra JSON phân tích, prompt sửa lỗi, Creative DNA (Template B) | ✅ |
 | 3 | Asset thật, brief cho Muse (Template C), kiểm tra, export JSON/CSV/TXT/MD | ✅ |
-| 4 | Giao diện desktop Tauri | ⏳ |
+| 4 | Giao diện desktop Tauri (React) cho toàn bộ quy trình | ✅ |
 
 ## Cài đặt (không cài gì global ngoài Rust)
 
@@ -24,13 +24,46 @@ Máy không chạy AI local. Rust + FFmpeg lo phần dữ liệu, ChatGPT Web ph
    powershell -ExecutionPolicy Bypass -File scripts\setup-ffmpeg.ps1
    ```
    Chương trình tìm FFmpeg theo thứ tự: `--ffmpeg-dir`, biến `RCA_FFMPEG_DIR`, `tools/ffmpeg` cạnh file chạy hoặc ở thư mục cha, cuối cùng là `PATH`.
-3. Build:
+3. **llvm-mingw portable** (bắt buộc cho giao diện desktop). Không cần Visual Studio và không sửa PATH:
    ```powershell
-   cargo build --release
+   powershell -ExecutionPolicy Bypass -File scripts\setup-llvm-mingw.ps1
    ```
-   File chạy: `target\release\rca.exe`.
+   Script này làm 3 việc:
+   - tải llvm-mingw vào `tools/llvm-mingw`;
+   - cài toolchain Rust `stable-x86_64-pc-windows-gnullvm` vào rustup của user, rồi chọn nó **chỉ cho thư mục này** bằng `rustup override`. Mặc định của máy giữ nguyên;
+   - ghi `.cargo/config.toml` để Rust dùng clang, lld và dlltool của llvm-mingw. Git bỏ qua file này vì nó chứa đường dẫn tuyệt đối.
 
-Thư viện Rust đều thuần Rust (serde, sha2, image, clap, thiserror), khai báo trong `Cargo.toml` của project.
+   Toolchain `windows-gnu` mặc định không dùng được cho Tauri vì thiếu dlltool. Ghép nó với dlltool của LLVM thì build script của Tauri bị crash.
+4. **Node.js** (đã có trên máy) để build giao diện. Thư viện JS cài local trong `node_modules`:
+   ```powershell
+   npm install
+   ```
+5. Build. Các lệnh `npm run tauri` và `npm run cargo` đặt `tools/llvm-mingw/bin` và `~/.cargo/bin` lên đầu PATH **chỉ cho lệnh đó**, qua `scripts/with-toolchain.mjs`:
+   ```powershell
+   npm run cargo -- build --release -p rca-cli    # CLI: target\release\rca.exe
+   npm run tauri -- build --no-bundle             # app desktop: target\release\rca-desktop.exe
+   npm run tauri dev                              # chạy app ở chế độ phát triển
+   npm run cargo -- test --workspace              # chạy test
+   ```
+   `npm run tauri build` (không có `--no-bundle`) sẽ tạo thêm bộ cài NSIS. Lần đầu chạy, Tauri tự tải NSIS vào `%LOCALAPPDATA%\tauri`.
+
+   Có thể mở thẳng một project: `rca-desktop.exe D:\du_an`.
+
+Thư viện của lõi và CLI đều thuần Rust (serde, sha2, image, clap, thiserror). App desktop thêm Tauri 2, plugin dialog và opener, cùng React + Vite cho giao diện.
+
+## Giao diện desktop
+
+App đi theo các bước ở thanh bên: **Video mẫu → Phân tích → Creative DNA → Asset & brief → Xuất gói Muse**. Mỗi bước có đánh dấu ✓ khi đã hợp lệ.
+
+- Mỗi project là một thư mục, dùng chung định dạng với CLI. Có thể mở project tạo bằng `rca preprocess`, và ngược lại.
+- Kéo thả video hoặc thư mục vào cửa sổ. Log tiến độ là thật, lấy trực tiếp từ Rust, và có nút hủy.
+- Mỗi video có contact sheet bấm vào để phóng to, cùng các nút Copy prompt, Mở ChatGPT và Mở thư mục. Ô dán câu trả lời sẽ tự lưu và kiểm tra. Khi có lỗi thì hiện nút Copy prompt sửa lỗi.
+- Profile nằm ở `profile.json` trong project. Có thể tạo từ mẫu, nhập file, hoặc mở để sửa.
+- Bảng asset cho chỉnh loại và mô tả ngay trong app.
+- Màn xuất gói có danh sách creative, mỗi cái có nút Copy prompt và Mở brief.
+- Phần Cài đặt có thư mục FFmpeg và địa chỉ Muse. App không tự đoán dịch vụ Muse.
+
+App chỉ đọc và ghi file trong project đang mở. Nó chỉ mở được 2 địa chỉ cố định là ChatGPT và địa chỉ Muse bạn đã nhập. Không gửi gì tự động.
 
 ## Dùng
 
