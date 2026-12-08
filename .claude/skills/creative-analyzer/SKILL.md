@@ -183,7 +183,7 @@ The prompt adds rules 9–10; the check enforces them.
   - `character_id`: a short ASCII name, e.g. `mai`.
   - `role`: what they are in the story.
   - `description`: a fictional adult (18+). Give gender, age, build, face shape, hair style and colour, eye colour, skin, and personality, in enough detail to generate an original photo.
-  - `wardrobe`: everyday and modest.
+  - `wardrobe`: trendy Gen-Z fashion that suits the app's audience. Crop tops, off-shoulder tops, shorts or bike shorts and sneakers are fine. Never underwear, swimwear or suggestive poses.
   - Never base a character on a real or famous person.
 - **Prompt text.** `prompt_en` names characters by id. The export adds the line that keeps each one identical to their character sheet, and the no-voice line.
 - **No voice.** Set every `voiceover` and the brief's `voice` to null. Keep on-screen text short enough to read during its scene. `music` describes the beat per section.
@@ -276,5 +276,5 @@ Quote the `rca check` and `rca export` summary lines. Never claim a step passed 
 - Contact sheet labels sit in a strip above each frame. Status-bar detail is visible, so check it.
 - Do not send keystrokes to GUI windows, because they may land in the user's chat apps. Use the CLI, and `scripts/muse.mjs` for Muse; it targets its own tab.
 - Plain UI-only ads felt flat to the user. They want small stories with AI people and settings, text and music only, and enough scenes.
-- First character photo came out as a studio AI portrait: grey backdrop, big glassy eyes, perfect symmetry. The user said "không thật". Causes: idealised words in the description ("large round eyes", "full lips") and a studio setup. Write ordinary features with 1–2 real quirks, such as a mole, uneven brows or a crooked tooth. Step A now asks for a candid phone snapshot in daylight with real skin.
+- First character photo came out as a studio AI portrait: grey backdrop, big glassy eyes, perfect symmetry. The user said "không thật". Causes: idealised words in the description ("large round eyes", "full lips") and a studio setup. Write ordinary features with 1–2 real quirks, such as a mole, uneven brows or a crooked tooth. The next try was real but plain, and the user wanted more appeal. Aim for a naturally pretty young creator or KOC: light makeup, styled hair, trendy outfit, flattering daylight, real skin. Characters stay adults (19–22 looking, age stated). Never make a teen character in revealing clothes, even if asked; explain and offer a young adult instead.
 - Muse makes AI clips of hands and phones on request, but the phone screen it draws is not the real app. Keep real UI to `app` scenes.

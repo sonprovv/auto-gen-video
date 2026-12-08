@@ -281,13 +281,14 @@ fn muse_characters(project_id: &str, characters: &[Value]) -> String {
         let id = c["character_id"].as_str().unwrap_or("");
         out.push_str(&format!(
             "\n## {}/{} · {id} · {}\n\n### A. Original photo\n\n---\n\n\
-             Create one candid, true-to-life photograph of an original, fictional adult named {id}, who must not resemble any real or famous person. \
+             Create one true-to-life lifestyle photograph of an original, fictional adult (18 or older) named {id}, who must not resemble any real or famous person. \
              {} Wearing {}. \
-             It must look like an unedited snapshot a friend took with a phone camera, not a studio portrait and not an AI render: \
-             chest-up at eye level, {id} slightly off-centre and turned a little toward the camera with a relaxed, natural half-smile; \
-             natural window daylight in a lived-in room that is softly out of focus behind; real skin with visible pores, slight uneven tone, faint under-eye shadows and tiny blemishes; \
-             normal eye size and the slight asymmetry of a real face; loose flyaway hairs; real fabric texture with creases; true colours and light sensor grain. \
-             No retouching, beauty filter, skin smoothing, glow or perfect symmetry; no doll-like or oversized eyes; no plain studio backdrop; no CGI or illustration look; no text or logos. \
+             Style it like a trendy creator's social media photo taken on a good phone camera, not a studio portrait and not an AI render: \
+             three-quarter body so the outfit shows, {id} slightly off-centre with a confident, friendly pose and a natural smile; \
+             flattering natural daylight in a bright, stylish real-life setting that is softly out of focus behind; \
+             real skin with visible pores and fine texture, light natural makeup; normal eye size and the slight asymmetry of a real face; a few loose hairs; real fabric texture; true colours and light sensor grain. \
+             Attractive and fashionable but tasteful: no suggestive pose, no lingerie or swimwear. \
+             No heavy retouching, plastic skin, beauty-filter glow or perfect symmetry; no doll-like or oversized eyes; no plain studio backdrop; no CGI or illustration look; no text or logos. \
              This photo is the reference for {id} from now on.\n\n---\n\n### B. Identity reference chart\n\n---\n\n\
              Using the photo of {id} you just made as the attached original character image, follow this prompt exactly and call the result \"{id} character sheet\":\n\n```json\n{sheet}\n```\n\n---\n",
             i + 1,
