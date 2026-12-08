@@ -92,10 +92,11 @@ Do assets first: the profile's `asset_ids` must match the manifest.
 ### Assets
 
 1. Run `target/release/rca.exe assets output/<slug> <assets-dir>`.
-2. Edit `output/<slug>/assets/manifest.json` with the Edit tool:
+2. Edit `output/<slug>/assets/manifest.json`, with the Edit tool or, for many assets, a small node script in the scratchpad:
    - Give every asset a factual `description`.
    - Correct `kind` where needed. Allowed kinds: `logo`, `screenshot`, `screen_recording`, `image`, `video`, `audio`, `other`.
-   - Only `screenshot` and `screen_recording` count as real app footage for demo scenes. A store feature graphic is an `image`.
+   - Only `screenshot` and `screen_recording` count as real app footage for demo scenes.
+   - A store screenshot with a marketing caption is still a `screenshot` if the real UI fills most of it. A feature graphic or mostly-art panel is an `image`.
 3. Look at each image. For a video, make a tile sheet and read it:
 
 ```
@@ -110,6 +111,8 @@ Shape: `examples/app_profile.example.json`. Schema: `schemas/app_profile.schema.
 
 - Take them from the store listing or the user. Never infer them from competitors.
 - If the app's own real screenshots show something the listing does not mention, leave it out of `verified_features` and of the concepts, and mention it in the report so the user can confirm it.
+
+**countries** and **target_language**: from what the user said, otherwise from the listing's store and language (an English Play listing with no other hint gives `["US"]` and `en`). Mention the assumption in the report.
 
 **prohibited_claims** must always include:
 
@@ -159,7 +162,7 @@ Ratios, duration and language are chosen **here**; export has no ratio option. R
 - **Missing shots.** A shot that needs footage you do not have gets `asset_id: null`. Describe it exactly in `missing_assets` and set `status: "needs_assets"`. In `prompt_en`, write it as "(footage to be supplied: …)". Never invent an asset id.
 - **status.** `ready` only if every shot comes from attached assets or plain generated graphics.
 - **Prompts** are ratio-neutral: no "vertical", "16:9" and so on. The export adds a format line for each ratio. On-screen text is exact, in the ad language.
-- **The negative prompt** lists the not_transferable items and the prohibited claims.
+- **The negative prompt** lists the not_transferable items and the prohibited claims. Phrase offers generically ("no prices, offers or trial wording") so the offer-word check does not fire on the ban itself.
 
 Run the check. Treat **warnings as defects**: offer words, ratio words, missing layout notes. Fix and re-check until the briefs are clean (`briefs_fix_prompt.md` on failure).
 
