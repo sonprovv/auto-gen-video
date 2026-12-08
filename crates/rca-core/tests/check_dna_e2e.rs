@@ -119,7 +119,10 @@ fn check_and_dna_flow() {
     assert!(has("past the end of the video"), "{text:#?}");
     assert!(has("\"frame_00099\" is not a frame"), "{text:#?}");
     // frame_00002 (1 s) is cited for a scene starting at 3 s: warning only.
-    assert!(rb.warnings.iter().any(|w| w.message.contains("outside this scene")));
+    assert!(rb
+        .warnings
+        .iter()
+        .any(|w| w.message.contains("outside this scene")));
     let fix = fs::read_to_string(b.join("analysis_fix_prompt.md")).unwrap();
     assert!(fix.contains("frame_00099") && fix.contains("ref_bbbbbbbbbb") && !fix.contains("{{"));
 
@@ -137,14 +140,27 @@ fn check_and_dna_flow() {
     assert!(!prompt.contains("{{"));
 
     // Fix B, add a profile, rebuild.
-    fs::write(b.join("analysis.json"), valid_analysis("ref_bbbbbbbbbb").to_string()).unwrap();
+    fs::write(
+        b.join("analysis.json"),
+        valid_analysis("ref_bbbbbbbbbb").to_string(),
+    )
+    .unwrap();
     let profile = project.join("app_profile.json");
-    fs::write(&profile, json!({"name": "Edge Lighting", "verified_features": ["edge glow"]}).to_string()).unwrap();
+    fs::write(
+        &profile,
+        json!({"name": "Edge Lighting", "verified_features": ["edge glow"]}).to_string(),
+    )
+    .unwrap();
     let p = build_dna_prompt(project, Some(&profile), Some(2)).unwrap();
     assert_eq!(p.request.reference_ids.len(), 2);
     assert_eq!(p.request.concept_count, 2);
-    assert!(!b.join("analysis_fix_prompt.md").exists(), "stale fix prompt must be removed");
-    assert!(fs::read_to_string(project.join("dna_prompt.md")).unwrap().contains("Edge Lighting"));
+    assert!(
+        !b.join("analysis_fix_prompt.md").exists(),
+        "stale fix prompt must be removed"
+    );
+    assert!(fs::read_to_string(project.join("dna_prompt.md"))
+        .unwrap()
+        .contains("Edge Lighting"));
 
     // A DNA answer with dangling references.
     let mut dna = json!({
@@ -168,11 +184,28 @@ fn check_and_dna_flow() {
     dna["patterns"][1]["reference_ids"] = json!(["ref_zzz"]);
     fs::write(project.join("creative_dna.json"), dna.to_string()).unwrap();
     let result = check_project(project).unwrap();
-    assert!(result.analyses.iter().filter(|r| r.status.is_usable()).count() == 2);
+    assert!(
+        result
+            .analyses
+            .iter()
+            .filter(|r| r.status.is_usable())
+            .count()
+            == 2
+    );
     assert_eq!(result.dna.status, CheckStatus::Invalid);
     let dna_errors: Vec<String> = result.dna.errors.iter().map(|e| e.to_string()).collect();
-    assert!(dna_errors.iter().any(|e| e.contains("unknown pattern id \"p09\"")), "{dna_errors:#?}");
-    assert!(dna_errors.iter().any(|e| e.contains("unknown reference id \"ref_zzz\"")), "{dna_errors:#?}");
+    assert!(
+        dna_errors
+            .iter()
+            .any(|e| e.contains("unknown pattern id \"p09\"")),
+        "{dna_errors:#?}"
+    );
+    assert!(
+        dna_errors
+            .iter()
+            .any(|e| e.contains("unknown reference id \"ref_zzz\"")),
+        "{dna_errors:#?}"
+    );
     assert!(project.join("creative_dna_fix_prompt.md").is_file());
 
     fs::write(project.join("creative_dna.json"), good_dna.to_string()).unwrap();
