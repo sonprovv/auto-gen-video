@@ -1,4 +1,5 @@
-//! Fills the ChatGPT prompt templates (Template A in the plan).
+//! Fills the ChatGPT prompt templates (Templates A and B in the plan, plus the
+//! JSON-fix prompt).
 
 use crate::format_timestamp;
 use crate::metadata::VideoMetadata;
@@ -8,16 +9,39 @@ use crate::Mode;
 
 pub const TEMPLATE_REFERENCE_ANALYSIS: &str =
     include_str!("../../../templates/reference_analysis.md");
+pub const TEMPLATE_CREATIVE_DNA: &str = include_str!("../../../templates/creative_dna.md");
+pub const TEMPLATE_FIX_JSON: &str = include_str!("../../../templates/fix_json.md");
 pub const SCHEMA_REFERENCE_ANALYSIS: &str =
     include_str!("../../../schemas/reference_analysis.schema.json");
+pub const SCHEMA_CREATIVE_DNA: &str = include_str!("../../../schemas/creative_dna.schema.json");
 
-/// Replaces every `{{key}}` with its value. Unknown placeholders are kept so
-/// a template mistake is visible rather than silently blank.
+/// Replaces every `{{key}}` with its value in one pass, so text inserted from
+/// a value (for example JSON returned by ChatGPT) is never re-expanded.
+/// Unknown placeholders are kept so a template mistake stays visible.
 pub fn render(template: &str, vars: &[(&str, &str)]) -> String {
-    let mut out = template.to_string();
-    for (key, value) in vars {
-        out = out.replace(&format!("{{{{{key}}}}}"), value);
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let replaced = after.find("}}").and_then(|end| {
+            let key = &after[..end];
+            vars.iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| (*v, end + 2))
+        });
+        match replaced {
+            Some((value, consumed)) => {
+                out.push_str(value);
+                rest = &after[consumed..];
+            }
+            None => {
+                out.push_str("{{");
+                rest = after;
+            }
+        }
     }
+    out.push_str(rest);
     out
 }
 
@@ -116,6 +140,13 @@ mod tests {
     #[test]
     fn render_replaces_known_keys_only() {
         assert_eq!(render("a {{x}} b {{y}}", &[("x", "1")]), "a 1 b {{y}}");
+        assert_eq!(render("{{x}}{{", &[("x", "1")]), "1{{");
+    }
+
+    #[test]
+    fn render_does_not_reexpand_values() {
+        let out = render("{{a}} {{b}}", &[("a", "{{b}}"), ("b", "B")]);
+        assert_eq!(out, "{{b}} B");
     }
 
     #[test]

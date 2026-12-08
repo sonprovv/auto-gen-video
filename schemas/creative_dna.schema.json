@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rca/creative_dna/1.0",
+  "title": "creative_dna",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "mode", "reference_ids", "patterns", "style_groups", "transferable", "not_transferable", "concepts", "notes"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "mode": { "enum": ["app_ads", "tiktok"] },
+    "reference_ids": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "patterns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "category", "description", "reference_ids", "evidence_level"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "category": { "enum": ["hook", "pacing", "camera", "color", "typography", "demo", "cta", "audio", "structure", "other"] },
+          "description": { "type": "string" },
+          "reference_ids": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "evidence_level": { "enum": ["observed", "hypothesis"] }
+        }
+      }
+    },
+    "style_groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "description", "reference_ids"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "reference_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "transferable": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern_id", "how_to_apply"],
+        "properties": {
+          "pattern_id": { "type": "string" },
+          "how_to_apply": { "type": "string" }
+        }
+      }
+    },
+    "not_transferable": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["description", "reason"],
+        "properties": {
+          "description": { "type": "string" },
+          "reason": { "type": "string" },
+          "reference_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "concepts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["concept_id", "title", "strategy", "reference_ids", "pattern_ids", "hook", "description", "why_different"],
+        "properties": {
+          "concept_id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string" },
+          "strategy": { "enum": ["reference_to_creative", "reference_fusion"] },
+          "reference_ids": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "pattern_ids": { "type": "array", "items": { "type": "string" } },
+          "hook": { "type": "string" },
+          "description": { "type": "string" },
+          "why_different": { "type": "string" }
+        }
+      }
+    },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  }
+}

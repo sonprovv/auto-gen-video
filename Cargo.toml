@@ -5,7 +5,7 @@ members = ["crates/rca-core", "crates/rca-cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.82"
 
 [workspace.dependencies]
 rca-core = { path = "crates/rca-core" }

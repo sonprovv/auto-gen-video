@@ -2,7 +2,10 @@
 //! (metadata, scene list, sampled frames, timestamped contact sheets and a
 //! ready-to-paste ChatGPT prompt). No AI runs locally.
 
+pub mod analysis;
+pub mod check;
 pub mod contact_sheet;
+pub mod dna;
 pub mod error;
 pub mod ffmpeg;
 mod font;
@@ -12,6 +15,7 @@ pub mod preprocess;
 pub mod prompt;
 pub mod sampler;
 pub mod scene;
+pub mod schema;
 
 pub use error::{RcaError, Result};
 

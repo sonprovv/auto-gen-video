@@ -18,6 +18,8 @@ pub enum RcaError {
     NoFrames,
     #[error("cancelled")]
     Cancelled,
+    #[error("{0}")]
+    Invalid(String),
     #[error("I/O error at {path}: {source}")]
     Io {
         path: PathBuf,

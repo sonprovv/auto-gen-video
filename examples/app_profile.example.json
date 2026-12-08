@@ -1,0 +1,20 @@
+{
+  "app_id": "edge_lighting_demo",
+  "name": "Edge Lighting (example)",
+  "short_description": "Tùy chỉnh hiệu ứng viền sáng quanh màn hình điện thoại",
+  "store_url": null,
+  "package_name": null,
+  "verified_features": [
+    "Tùy chỉnh màu và tốc độ viền sáng",
+    "Hiệu ứng khi có thông báo"
+  ],
+  "benefits": ["Điện thoại nổi bật hơn", "Không bỏ lỡ thông báo"],
+  "audience": "Người dùng Android 18–34 thích cá nhân hóa máy",
+  "countries": ["US"],
+  "target_language": "en",
+  "asset_ids": ["logo_01", "screen_demo_01"],
+  "cta": "Download Now",
+  "brand_colors": ["#00E5FF", "#7C4DFF"],
+  "prohibited_claims": ["Không khẳng định tính năng chưa xác minh", "Không hứa tiết kiệm pin"],
+  "pricing": null
+}

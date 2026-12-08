@@ -1,9 +1,11 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use rca_core::check::{CheckReport, CheckStatus};
 use rca_core::contact_sheet::SheetConfig;
+use rca_core::dna::{build_dna_prompt, check_project};
 use rca_core::ffmpeg::FfmpegTools;
 use rca_core::metadata::probe;
 use rca_core::preprocess::{collect_inputs, run_batch, PreprocessOptions, Progress, VideoStatus};
@@ -63,6 +65,22 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Kiểm tra analysis.json của từng video và creative_dna.json; tạo prompt sửa lỗi
+    Check {
+        /// Thư mục project (đầu ra của preprocess)
+        project: PathBuf,
+    },
+    /// Tạo dna_prompt.md (Template B) từ các analysis.json hợp lệ
+    Dna {
+        /// Thư mục project
+        project: PathBuf,
+        /// File JSON App Profile hoặc TikTok Profile
+        #[arg(long)]
+        profile: Option<PathBuf>,
+        /// Số concept cần đề xuất (mặc định: 3 app_ads, 4 tiktok)
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=20))]
+        concepts: Option<u32>,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -73,6 +91,16 @@ enum ModeArg {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Checking and prompt building need no FFmpeg.
+    match &cli.command {
+        Command::Check { project } => return check(project),
+        Command::Dna {
+            project,
+            profile,
+            concepts,
+        } => return dna(project, profile.as_deref(), *concepts),
+        _ => {}
+    }
     let tools = match FfmpegTools::locate(cli.ffmpeg_dir.as_deref()) {
         Ok(t) => t,
         Err(e) => {
@@ -81,6 +109,7 @@ fn main() -> ExitCode {
         }
     };
     match cli.command {
+        Command::Check { .. } | Command::Dna { .. } => unreachable!("handled above"),
         Command::Probe { file } => match probe(&tools, &file) {
             Ok(m) => {
                 println!("{}", serde_json::to_string_pretty(&m).unwrap_or_default());
@@ -209,5 +238,109 @@ fn preprocess(tools: &FfmpegTools, inputs: &[PathBuf], opts: &PreprocessOptions)
         ExitCode::from(2)
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+fn status_tag(s: CheckStatus) -> &'static str {
+    match s {
+        CheckStatus::Missing => "CHƯA CÓ",
+        CheckStatus::Valid => "OK",
+        CheckStatus::ValidWithWarnings => "OK*",
+        CheckStatus::Invalid => "LỖI",
+    }
+}
+
+fn print_report(r: &CheckReport, dir: &Path) {
+    let note = if r.normalized {
+        "  (đã gỡ ```/chữ thừa, bản gốc lưu .raw.txt)"
+    } else {
+        ""
+    };
+    println!(
+        "{:<8} {}  {}{note}",
+        status_tag(r.status),
+        r.subject,
+        r.document
+    );
+    for e in &r.errors {
+        println!("         lỗi: {e}");
+    }
+    for w in &r.warnings {
+        println!("         cảnh báo: {w}");
+    }
+    if let Some(fix) = &r.fix_prompt {
+        println!("         → gửi lại ChatGPT: {}", dir.join(fix).display());
+    }
+}
+
+fn check(project: &Path) -> ExitCode {
+    let result = match check_project(project) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Lỗi: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let refs = project.join("references");
+    for r in &result.analyses {
+        print_report(r, &refs.join(&r.subject));
+    }
+    print_report(&result.dna, project);
+    let usable = result
+        .analyses
+        .iter()
+        .filter(|r| r.status.is_usable())
+        .count();
+    let missing = result
+        .analyses
+        .iter()
+        .filter(|r| r.status == CheckStatus::Missing)
+        .count();
+    let invalid = result
+        .analyses
+        .iter()
+        .filter(|r| r.status == CheckStatus::Invalid)
+        .count();
+    println!(
+        "\nPhân tích: {usable}/{} hợp lệ, {missing} chưa có, {invalid} lỗi. Báo cáo: {}",
+        result.analyses.len(),
+        project.join("check_report.json").display()
+    );
+    if missing > 0 {
+        println!("Lưu JSON ChatGPT trả về thành analysis.json (hoặc analysis.txt) trong thư mục ref_… tương ứng.");
+    }
+    if result.has_errors() {
+        ExitCode::from(2)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn dna(project: &Path, profile: Option<&Path>, concepts: Option<u32>) -> ExitCode {
+    match build_dna_prompt(project, profile, concepts.map(|c| c as usize)) {
+        Ok(p) => {
+            println!(
+                "Đã tạo {} từ {} video: {}",
+                project.join(&p.prompt_file).display(),
+                p.request.reference_ids.len(),
+                p.request.reference_ids.join(", ")
+            );
+            println!("Số concept yêu cầu: {}", p.request.concept_count);
+            if p.request.profile.is_none() {
+                println!("Chưa có profile: concept sẽ chỉ dựa trên pattern. Thêm --profile để bám sát app/kênh.");
+            }
+            for (id, status) in &p.excluded {
+                println!("Bỏ qua {id}: {}", status_tag(*status));
+            }
+            println!(
+                "Dán prompt vào ChatGPT, lưu JSON trả về thành {} rồi chạy `rca check`.",
+                project.join("creative_dna.json").display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("Lỗi: {e}");
+            ExitCode::from(1)
+        }
     }
 }
