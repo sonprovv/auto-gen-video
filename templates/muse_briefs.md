@@ -29,7 +29,7 @@ Bạn là creative director. Dựa trên Creative DNA, profile và danh sách as
 6. "ratio_notes": với mỗi tỷ lệ {{ratios}}, ghi một dòng về cách bố cục lại (vùng an toàn, chỗ đặt chữ, crop UI).
 7. "prompt_en": prompt tiếng Anh đầy đủ để dán vào Muse, mô tả cả timeline, nêu asset_id cần đính kèm. Chữ trên màn hình và voice dùng ngôn ngữ {{language}}, ghi chính xác từng chữ. Không ghi hướng hay tỷ lệ (vertical, horizontal, 9:16...) trong prompt: cùng một prompt dùng cho mọi tỷ lệ và phần mềm tự thêm dòng định dạng cho từng tỷ lệ. "prompt_vi": bản tiếng Việt cùng nội dung (hoặc null).
 8. "negative_prompt" nêu điều cấm. "acceptance_criteria" là các điều kiện để người duyệt kiểm tra video Muse trả về.
-
+{{extra_rules}}
 ## Định dạng trả lời
 Chỉ trả về MỘT object JSON đúng schema dưới đây, với "schema_version": "1.0", "mode": "{{mode}}", "language": "{{language}}", "duration_sec": {{duration_sec}}. Không thêm Markdown, không giải thích ngoài JSON.
 

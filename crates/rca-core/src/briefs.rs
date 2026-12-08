@@ -64,6 +64,13 @@ pub struct BriefsRequest {
     pub profile: String,
     /// The profile states a price, so prices in briefs are not flagged.
     pub profile_has_pricing: bool,
+    /// Each brief tells a short story with AI-generated scenes and
+    /// fictional characters around the real app footage.
+    #[serde(default)]
+    pub ai_story: bool,
+    /// No voiceover: on-screen text and music only.
+    #[serde(default)]
+    pub no_voiceover: bool,
 }
 
 #[derive(Default, Clone, Debug)]
@@ -73,6 +80,19 @@ pub struct BriefsOptions {
     pub ratios: Option<Vec<String>>,
     pub language: Option<String>,
     pub concept_ids: Option<Vec<String>>,
+    pub ai_story: bool,
+    pub no_voiceover: bool,
+}
+
+/// Story briefs: fewest AI scenes per brief, most fictional characters per
+/// batch, longest scene.
+const MIN_AI_SCENES: usize = 2;
+const MAX_CHARACTERS: usize = 3;
+const MAX_SCENE_SEC: f64 = 4.0;
+
+/// Enough cuts to feel like a story: one every three seconds, at least five.
+pub fn min_scenes(duration_sec: f64) -> usize {
+    ((duration_sec / 3.0).round() as usize).max(5)
 }
 
 #[derive(Debug)]
@@ -210,6 +230,8 @@ pub fn build_briefs_prompt(project: &Path, opts: &BriefsOptions) -> Result<Brief
         concept_ids,
         profile: profile.path.display().to_string(),
         profile_has_pricing: profile.has_pricing(),
+        ai_story: opts.ai_story,
+        no_voiceover: opts.no_voiceover,
     };
     let concepts_json = serde_json::to_string_pretty(&serde_json::json!({
         "concepts": selected,
@@ -228,6 +250,7 @@ pub fn build_briefs_prompt(project: &Path, opts: &BriefsOptions) -> Result<Brief
             ("profile", &serde_json::to_string_pretty(&profile.value)?),
             ("assets", &assets_text),
             ("structure_hint", &structure_hint(mode, duration_sec)),
+            ("extra_rules", &extra_rules(&request)),
             ("schema", SCHEMA_BRIEFS.trim()),
         ],
     );
@@ -264,19 +287,55 @@ fn structure_hint(mode: Mode, d: f64) -> String {
     }
 }
 
+/// Rules added to Template C for story briefs and for briefs without voice.
+fn extra_rules(r: &BriefsRequest) -> String {
+    let mut out = String::new();
+    let mut n = 9;
+    if r.ai_story {
+        out.push_str(&format!(
+            "{n}. Kịch bản tình huống có cảnh AI (bắt buộc):\n\
+             - Mỗi brief có \"scenario\": \"setting\" (nơi chốn, thời điểm, ánh sáng, không khí) và \"situation\" (một khoảnh khắc đời thường quen thuộc với người dùng mục tiêu trong profile: cảm xúc/vấn đề → khám phá app → kết quả và phản ứng). Mỗi concept một tình huống khác nhau, câu chuyện hiểu được không cần lời.\n\
+             - Mỗi cảnh ghi \"source\": \"ai\" (người và bối cảnh do Muse tạo bằng AI), \"app\" (asset thật của app) hoặc \"graphic\" (đồ hoạ, end card). Mỗi brief có ít nhất {MIN_AI_SCENES} cảnh \"ai\" và vẫn có cảnh demo \"app\" dùng asset thật.\n\
+             - Cảnh \"ai\": \"visual\" mô tả đủ để tạo video: bối cảnh, hành động, biểu cảm, ánh sáng, góc máy. Không vẽ UI app trong cảnh AI: nếu màn hình điện thoại lộ ra thì quay mặt sau, làm mờ, cắt sang cảnh \"app\", hoặc ghép đúng asset thật vào màn hình (khi đó ghi \"asset_id\").\n\
+             - Nhân vật: khai báo trong \"characters\" ở cấp gốc, dùng chung cho mọi brief: \"character_id\" (tên ngắn không dấu), \"role\", \"description\" (nhân vật hư cấu, người trưởng thành 18+: giới tính, độ tuổi, dáng người, khuôn mặt, kiểu tóc và màu tóc, màu mắt, làn da, khí chất; đủ chi tiết để tạo ảnh gốc), \"wardrobe\" (trang phục đời thường, kín đáo). Chọn nhân vật hợp với tình huống và đối tượng của app, không giống người nổi tiếng hay người thật nào. Tối đa {MAX_CHARACTERS} nhân vật cho cả lô. Cảnh có người ghi \"character_ids\".\n\
+             - prompt_en gọi nhân vật bằng character_id; phần mềm tự thêm dòng yêu cầu giữ đúng nhân vật theo bảng nhận diện.\n\
+             - Đủ phân cảnh: ít nhất {} cảnh, mỗi cảnh không quá {} giây.\n",
+            min_scenes(r.duration_sec),
+            fmt_secs(MAX_SCENE_SEC)
+        ));
+        n += 1;
+    }
+    if r.no_voiceover {
+        out.push_str(&format!(
+            "{n}. Không lời: \"voiceover\" của mọi cảnh và \"voice\" để null. Câu chuyện kể bằng hình, chữ trên màn hình (ngắn, đọc kịp trong thời lượng cảnh) và nhạc; \"music\" mô tả nhạc theo nhịp từng đoạn.\n"
+        ));
+    }
+    out
+}
+
 pub fn check_briefs(project: &Path) -> Result<CheckReport> {
     let request: Option<BriefsRequest> = read_json(&project.join("briefs_request.json")).ok();
     let dna: Option<Value> = read_json(&project.join("creative_dna.json")).ok();
     let manifest = load_manifest(project)?;
     let context = match &request {
         Some(r) => format!(
-            "Yêu cầu: mode \"{}\", {}s, ngôn ngữ \"{}\", tỷ lệ {}, concept {}. Asset hợp lệ: {}.",
+            "Yêu cầu: mode \"{}\", {}s, ngôn ngữ \"{}\", tỷ lệ {}, concept {}. Asset hợp lệ: {}.{}{}",
             r.mode.as_str(),
             fmt_secs(r.duration_sec),
             r.language,
             r.ratios.join(", "),
             r.concept_ids.join(", "),
-            asset_ids(&manifest)
+            asset_ids(&manifest),
+            if r.ai_story {
+                format!(" Brief kể chuyện: mỗi brief cần \"scenario\", mỗi cảnh cần \"source\", ít nhất {MIN_AI_SCENES} cảnh \"ai\", nhân vật khai báo trong \"characters\".")
+            } else {
+                String::new()
+            },
+            if r.no_voiceover {
+                " Không lời: voiceover và voice để null."
+            } else {
+                ""
+            }
         ),
         None => format!("Asset hợp lệ: {}.", asset_ids(&manifest)),
     };
@@ -383,6 +442,32 @@ fn brief_semantics(
             .unwrap_or_default()
     });
 
+    let ai_story = request.is_some_and(|r| r.ai_story);
+    let no_voiceover = request.is_some_and(|r| r.no_voiceover);
+    let characters: Vec<&str> = v["characters"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|c| c["character_id"].as_str()).collect())
+        .unwrap_or_default();
+    let mut unique = HashSet::new();
+    for c in &characters {
+        if !unique.insert(*c) {
+            f.error(
+                "$.characters",
+                format!("character \"{c}\" is declared twice"),
+            );
+        }
+    }
+    if characters.len() > MAX_CHARACTERS {
+        f.warn(
+            "$.characters",
+            format!(
+                "{} characters; keep to {MAX_CHARACTERS} so each stays consistent across videos",
+                characters.len()
+            ),
+        );
+    }
+    let mut used_characters: HashSet<&str> = HashSet::new();
+
     let empty = Vec::new();
     let briefs = v["briefs"].as_array().unwrap_or(&empty);
     let mut seen = HashSet::new();
@@ -466,6 +551,7 @@ fn brief_semantics(
         let mut has_demo = false;
         let mut has_cta = false;
         let mut has_fallback = false;
+        let mut ai_scenes = 0;
         for (j, s) in scenes.iter().enumerate() {
             let spath = format!("{path}.storyboard[{j}]");
             let (Some(start), Some(end)) = (s["start_sec"].as_f64(), s["end_sec"].as_f64()) else {
@@ -487,6 +573,48 @@ fn brief_semantics(
             cursor = end;
             let role = s["role"].as_str().unwrap_or("");
             has_cta |= role == "cta";
+            let source = s["source"].as_str();
+            if source == Some("ai") {
+                ai_scenes += 1;
+            }
+            if ai_story {
+                if source.is_none() {
+                    f.error(
+                        format!("{spath}.source"),
+                        "story briefs need \"source\" (ai, app or graphic) on every scene",
+                    );
+                }
+                if end - start > MAX_SCENE_SEC + TOLERANCE {
+                    f.warn(
+                        &spath,
+                        format!(
+                            "{}s scene; keep scenes to {}s or less",
+                            fmt_secs(end - start),
+                            fmt_secs(MAX_SCENE_SEC)
+                        ),
+                    );
+                }
+            }
+            for c in str_list(s, "character_ids") {
+                if characters.contains(&c) {
+                    used_characters.insert(c);
+                } else {
+                    f.error(
+                        format!("{spath}.character_ids"),
+                        format!("unknown character \"{c}\"; declare it in $.characters"),
+                    );
+                }
+            }
+            if no_voiceover
+                && s["voiceover"]
+                    .as_str()
+                    .is_some_and(|t| !t.trim().is_empty())
+            {
+                f.error(
+                    format!("{spath}.voiceover"),
+                    "no voiceover was requested; use null and put the words on screen",
+                );
+            }
             if let Some(a) = s["asset_id"].as_str() {
                 match manifest.get(a) {
                     None => f.error(
@@ -529,6 +657,33 @@ fn brief_semantics(
                 }
             }
             has_demo |= role == "demo";
+        }
+        if ai_story {
+            if !b["scenario"].is_object() {
+                f.error(
+                    format!("{path}.scenario"),
+                    "story briefs need a scenario (setting and situation)",
+                );
+            }
+            if ai_scenes < MIN_AI_SCENES {
+                f.error(
+                    format!("{path}.storyboard"),
+                    format!("{ai_scenes} AI scene(s); a story brief needs at least {MIN_AI_SCENES} with \"source\": \"ai\""),
+                );
+            }
+            let want = min_scenes(duration);
+            if duration > 0.0 && scenes.len() < want {
+                f.warn(
+                    format!("{path}.storyboard"),
+                    format!("{} scenes; a story this long needs at least {want}", scenes.len()),
+                );
+            }
+        }
+        if no_voiceover && b["voice"].as_str().is_some_and(|t| !t.trim().is_empty()) {
+            f.error(
+                format!("{path}.voice"),
+                "no voiceover was requested; use null",
+            );
         }
         if status == "needs_assets" && !has_fallback {
             f.warn(
@@ -616,6 +771,14 @@ fn brief_semantics(
                     }
                 }
             }
+        }
+    }
+    for c in &characters {
+        if !used_characters.contains(c) {
+            f.warn(
+                "$.characters",
+                format!("character \"{c}\" is not used in any scene"),
+            );
         }
     }
     if let Some(r) = request {

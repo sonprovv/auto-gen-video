@@ -251,7 +251,7 @@ fn briefs_and_export_flow() {
     assert!(
         md.contains("needs_assets")
             && md.contains("Còn thiếu asset")
-            && md.contains("| 3–9s | demo")
+            && md.contains("| 3–9s |  | demo")
             && md.contains("(chưa có, tạm dùng demo_man_hinh)"),
         "{md}"
     );
@@ -277,4 +277,120 @@ fn briefs_and_export_flow() {
     assert!(
         out.join("assets/demo_man_hinh.mp4").is_file() && out.join("assets/logo.png").is_file()
     );
+}
+
+/// A scene for story briefs: where it comes from and who is in it.
+fn story_part(start: f64, end: f64, role: &str, source: &str, asset: Option<&str>, cast: &[&str]) -> Value {
+    let mut p = part(start, end, role, asset);
+    p["source"] = json!(source);
+    p["character_ids"] = json!(cast);
+    p
+}
+
+#[test]
+fn story_briefs_with_characters_and_no_voice() {
+    let tmp = TempDir::new();
+    let project = tmp.path().join("story");
+    fs::create_dir_all(&project).unwrap();
+    setup_dna(&project);
+    let src = TempDir::new();
+    fs::write(src.path().join("logo.png"), b"png bytes").unwrap();
+    fs::write(src.path().join("demo.mp4"), b"mp4 bytes").unwrap();
+    scan_assets(&project, src.path()).unwrap();
+    let profile =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/app_profile.example.json");
+    let p = build_briefs_prompt(
+        &project,
+        &BriefsOptions {
+            profile,
+            concept_ids: Some(vec!["c1".into()]),
+            ai_story: true,
+            no_voiceover: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(p.request.ai_story && p.request.no_voiceover);
+    let prompt = fs::read_to_string(project.join("briefs_prompt.md")).unwrap();
+    assert!(prompt.contains("9. Kịch bản tình huống có cảnh AI"), "{prompt}");
+    assert!(prompt.contains("ít nhất 5 cảnh, mỗi cảnh không quá 4 giây"), "{prompt}");
+    assert!(prompt.contains("10. Không lời"), "{prompt}");
+    assert!(!prompt.contains("{{"));
+
+    // Plain brief: no scenario, no sources, a spoken line, an unknown character.
+    let mut bad = brief(
+        "c1",
+        vec![
+            part(0.0, 3.0, "hook", None),
+            part(3.0, 9.0, "demo", Some("demo")),
+            part(9.0, 15.0, "cta", Some("logo")),
+        ],
+        &["demo", "logo"],
+        "ready",
+        &[],
+    );
+    bad["storyboard"][0]["voiceover"] = json!("Hey, look at this!");
+    bad["storyboard"][0]["character_ids"] = json!(["ghost"]);
+    write(
+        &project.join("briefs.json"),
+        &json!({"schema_version": "1.0", "mode": "app_ads", "language": "en", "duration_sec": 15, "briefs": [bad]}),
+    );
+    let result = check_project(&project).unwrap();
+    assert_eq!(result.briefs.status, CheckStatus::Invalid);
+    let errors: Vec<String> = result.briefs.errors.iter().map(|e| e.to_string()).collect();
+    let has = |n: &str| errors.iter().any(|e| e.contains(n));
+    assert!(has("story briefs need a scenario"), "{errors:#?}");
+    assert!(has("need \"source\""), "{errors:#?}");
+    assert!(has("0 AI scene(s)"), "{errors:#?}");
+    assert!(has("no voiceover was requested"), "{errors:#?}");
+    assert!(has("unknown character \"ghost\""), "{errors:#?}");
+
+    // A story: Mai is bored with her plain phone, finds the app, smiles.
+    let mut good = brief(
+        "c1",
+        vec![
+            story_part(0.0, 3.0, "hook", "ai", None, &["mai"]),
+            story_part(3.0, 6.0, "transition", "ai", None, &["mai"]),
+            story_part(6.0, 9.0, "demo", "app", Some("demo"), &[]),
+            story_part(9.0, 12.0, "benefit", "ai", None, &["mai", "linh"]),
+            story_part(12.0, 15.0, "cta", "graphic", Some("logo"), &[]),
+        ],
+        &["demo", "logo"],
+        "ready",
+        &[],
+    );
+    good["scenario"] = json!({"setting": "Dorm room at night, warm desk lamp", "situation": "Mai is bored with her plain phone, finds the app and shows her friend Linh"});
+    let characters = json!([
+        {"character_id": "mai", "role": "main student", "description": "Vietnamese woman, about 20, slim, round face, long straight black hair with bangs, dark brown eyes, warm light skin, cheerful", "wardrobe": "oversized lavender hoodie"},
+        {"character_id": "linh", "role": "best friend", "description": "Vietnamese woman, about 21, shoulder-length wavy brown hair, oval face, brown eyes, playful and curious", "wardrobe": "white T-shirt and denim jacket"}
+    ]);
+    write(
+        &project.join("briefs.json"),
+        &json!({"schema_version": "1.0", "mode": "app_ads", "language": "en", "duration_sec": 15, "characters": characters, "briefs": [good]}),
+    );
+    let result = check_project(&project).unwrap();
+    assert!(result.briefs.status.is_usable(), "{:#?}", result.briefs);
+    assert!(result.briefs.warnings.is_empty(), "{:#?}", result.briefs.warnings);
+
+    export(&project, true).unwrap();
+    let out = project.join("export");
+    let prompt = fs::read_to_string(out.join("creatives/c1_9x16/prompt.txt")).unwrap();
+    assert!(
+        prompt.contains("Characters (fictional, generated): mai (main student), linh (best friend)."),
+        "{prompt}"
+    );
+    assert!(prompt.contains("No voiceover and no spoken lines"), "{prompt}");
+    let chars = fs::read_to_string(out.join("muse_characters.md")).unwrap();
+    assert!(chars.contains("## 1/2 · mai · main student"), "{chars}");
+    assert!(chars.contains("named mai, who must not resemble any real or famous person"), "{chars}");
+    assert!(chars.contains("Wearing oversized lavender hoodie."), "{chars}");
+    assert!(chars.contains("\"mai character sheet\""), "{chars}");
+    assert!(chars.contains("Character Identity Fixed Reference Chart"), "{chars}");
+    let batch = fs::read_to_string(out.join("muse_batch.md")).unwrap();
+    assert!(batch.contains("First make the characters with muse_characters.md"), "{batch}");
+    let md = fs::read_to_string(out.join("creatives/c1_9x16/brief.md")).unwrap();
+    assert!(md.contains("## Tình huống") && md.contains("Dorm room at night"), "{md}");
+    assert!(md.contains("**mai** (main student)"), "{md}");
+    assert!(md.contains("| 0–3s | AI | hook | hook shot | mai |"), "{md}");
+    assert!(md.contains("| 9–12s | AI | benefit | benefit shot | mai, linh |"), "{md}");
 }

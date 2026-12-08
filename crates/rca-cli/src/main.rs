@@ -111,6 +111,12 @@ enum Command {
         /// Chỉ viết brief cho các concept này (mặc định: tất cả)
         #[arg(long, value_delimiter = ',')]
         concepts: Option<Vec<String>>,
+        /// Brief kể chuyện: tình huống, cảnh AI và nhân vật hư cấu quanh footage thật
+        #[arg(long)]
+        ai_story: bool,
+        /// Không voiceover: chỉ chữ trên màn hình và nhạc
+        #[arg(long)]
+        no_voiceover: bool,
     },
     /// Xuất gói Muse: muse_input.json, prompts.csv/txt, brief.md từng creative
     Export {
@@ -148,6 +154,8 @@ fn main() -> ExitCode {
             ratios,
             language,
             concepts,
+            ai_story,
+            no_voiceover,
         } => {
             let opts = BriefsOptions {
                 profile: profile.clone(),
@@ -155,6 +163,8 @@ fn main() -> ExitCode {
                 ratios: ratios.clone(),
                 language: language.clone(),
                 concept_ids: concepts.clone(),
+                ai_story: *ai_story,
+                no_voiceover: *no_voiceover,
             };
             return briefs(project, &opts);
         }

@@ -14,6 +14,7 @@ use crate::briefs::{check_briefs, ratio_size, BriefsRequest};
 use crate::check::str_list;
 use crate::error::{IoContext, RcaError, Result};
 use crate::preprocess::{read_json, write_json};
+use crate::prompt::TEMPLATE_CHARACTER_SHEET;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ExportSummary {
@@ -38,6 +39,7 @@ pub fn export(project: &Path, copy_assets: bool) -> Result<ExportSummary> {
     })?;
     let briefs: Value = read_json(&project.join("briefs.json"))?;
     let manifest = load_manifest(project)?;
+    let characters: Vec<Value> = briefs["characters"].as_array().cloned().unwrap_or_default();
 
     let out = project.join("export");
     let creatives_dir = out.join("creatives");
@@ -54,7 +56,7 @@ pub fn export(project: &Path, copy_assets: bool) -> Result<ExportSummary> {
     let empty = Vec::new();
     for brief in briefs["briefs"].as_array().unwrap_or(&empty) {
         for ratio in &request.ratios {
-            let creative = expand(brief, ratio, &request, &manifest);
+            let creative = expand(brief, ratio, &request, &manifest, &characters);
             let id = creative["creative_id"]
                 .as_str()
                 .unwrap_or_default()
@@ -132,17 +134,31 @@ pub fn export(project: &Path, copy_assets: bool) -> Result<ExportSummary> {
     fs::write(&csv_path, prompts_csv(&creatives)).at(&csv_path)?;
     let txt_path = out.join("prompts.txt");
     fs::write(&txt_path, prompts_txt(&creatives)).at(&txt_path)?;
+    let chars_path = out.join("muse_characters.md");
+    if characters.is_empty() {
+        if chars_path.exists() {
+            fs::remove_file(&chars_path).at(&chars_path)?;
+        }
+    } else {
+        fs::write(&chars_path, muse_characters(&project_id, &characters)).at(&chars_path)?;
+    }
     let batch_path = out.join("muse_batch.md");
     fs::write(
         &batch_path,
-        muse_batch(&project_id, &creatives, &manifest, copy_assets),
+        muse_batch(&project_id, &creatives, &manifest, copy_assets, !characters.is_empty()),
     )
     .at(&batch_path)?;
     write_json(&out.join("report.json"), &summary)?;
     Ok(summary)
 }
 
-fn expand(brief: &Value, ratio: &str, request: &BriefsRequest, manifest: &AssetManifest) -> Value {
+fn expand(
+    brief: &Value,
+    ratio: &str,
+    request: &BriefsRequest,
+    manifest: &AssetManifest,
+    characters: &[Value],
+) -> Value {
     let concept = brief["concept_id"].as_str().unwrap_or("concept");
     let creative_id = format!("{}_{}", slug(concept), ratio.replace(':', "x"));
     let (w, h) = ratio_size(ratio).unwrap_or((1080, 1920));
@@ -183,6 +199,26 @@ fn expand(brief: &Value, ratio: &str, request: &BriefsRequest, manifest: &AssetM
             stand_ins.join("; ")
         ));
     }
+    let cast = brief_characters(brief, characters);
+    if !cast.is_empty() {
+        let names: Vec<String> = cast
+            .iter()
+            .map(|c| {
+                format!(
+                    "{} ({})",
+                    c["character_id"].as_str().unwrap_or(""),
+                    c["role"].as_str().unwrap_or("")
+                )
+            })
+            .collect();
+        prompt.push_str(&format!(
+            "\nCharacters (fictional, generated): {}. Use the character sheet made earlier in this chat for each one and keep the same face, hair, body and outfit in every shot; never show anyone else as them.",
+            names.join(", ")
+        ));
+    }
+    if request.no_voiceover {
+        prompt.push_str("\nNo voiceover and no spoken lines: tell the story with visuals, the on-screen text above and music only.");
+    }
     if let Some(neg) = brief["negative_prompt"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
@@ -201,6 +237,8 @@ fn expand(brief: &Value, ratio: &str, request: &BriefsRequest, manifest: &AssetM
         "resolution": format!("{w}x{h}"),
         "language": request.language,
         "asset_ids": asset_ids,
+        "scenario": brief["scenario"],
+        "characters": cast,
         "storyboard": brief["storyboard"],
         "prompt": prompt,
         "prompt_vi": brief["prompt_vi"],
@@ -209,6 +247,52 @@ fn expand(brief: &Value, ratio: &str, request: &BriefsRequest, manifest: &AssetM
         "missing_assets": brief["missing_assets"],
         "status": brief["status"],
     })
+}
+
+/// The declared characters that appear in this brief's scenes, in order of
+/// first appearance.
+fn brief_characters(brief: &Value, characters: &[Value]) -> Vec<Value> {
+    let mut ids: Vec<&str> = Vec::new();
+    for s in brief["storyboard"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        for c in str_list(s, "character_ids") {
+            if !ids.contains(&c) {
+                ids.push(c);
+            }
+        }
+    }
+    ids.iter()
+        .filter_map(|id| characters.iter().find(|c| c["character_id"] == *id).cloned())
+        .collect()
+}
+
+/// Step-by-step messages that make each fictional character in Muse before
+/// the videos: an original photo, then the identity reference chart.
+fn muse_characters(project_id: &str, characters: &[Value]) -> String {
+    let sheet: Value = serde_json::from_str(TEMPLATE_CHARACTER_SHEET).unwrap_or(Value::Null);
+    let sheet = serde_json::to_string_pretty(&sheet).unwrap_or_default();
+    let mut out = format!(
+        "# Muse characters: {project_id}, {n}\n\n\
+         Send these in the same Muse chat BEFORE muse_batch.md, one message at a time, and check each result before the next: \
+         step A makes the character's original photo, step B turns it into an identity reference chart that every video then reuses. \
+         All characters are fictional adults; redo a photo if it looks like a real or famous person.\n",
+        n = characters.len()
+    );
+    for (i, c) in characters.iter().enumerate() {
+        let id = c["character_id"].as_str().unwrap_or("");
+        out.push_str(&format!(
+            "\n## {}/{} · {id} · {}\n\n### A. Original photo\n\n---\n\n\
+             Create one photorealistic photo of an original, fictional adult character named {id}, who must not resemble any real or famous person. \
+             {} Wearing {}. Waist-up, facing the camera, neutral relaxed expression, plain light grey background, soft even light, natural skin texture, no text or logos. \
+             This photo is the reference for {id} from now on.\n\n---\n\n### B. Identity reference chart\n\n---\n\n\
+             Using the photo of {id} you just made as the attached original character image, follow this prompt exactly and call the result \"{id} character sheet\":\n\n```json\n{sheet}\n```\n\n---\n",
+            i + 1,
+            characters.len(),
+            c["role"].as_str().unwrap_or(""),
+            c["description"].as_str().unwrap_or("").trim(),
+            c["wardrobe"].as_str().unwrap_or("").trim(),
+        ));
+    }
+    out
 }
 
 /// "0–4s: screenshot_store_1" for each scene waiting on footage that names
@@ -235,6 +319,7 @@ fn muse_batch(
     creatives: &[Value],
     manifest: &AssetManifest,
     copied: bool,
+    has_characters: bool,
 ) -> String {
     let mut used: Vec<&str> = creatives
         .iter()
@@ -266,9 +351,14 @@ fn muse_batch(
         .collect();
     let mut out = format!(
         "# Muse batch: {project_id}, {n} videos\n\n\
-         Paste everything below the line into Muse as one message and attach the files listed under \"Attached files\" (they are in this export folder).\n\n---\n\n\
+         {}Paste everything below the line into Muse as one message and attach the files listed under \"Attached files\" (they are in this export folder).\n\n---\n\n\
          Please make the {n} videos below, one at a time, in this order. Each numbered section is a separate video: follow its prompt exactly, use only the attached files it names, keep the attached app UI as captured, and send each finished video (MP4) before starting the next. Name each video with its creative id.\n\n\
          ## Attached files\n{}\n",
+        if has_characters {
+            "First make the characters with muse_characters.md in the same Muse chat. "
+        } else {
+            ""
+        },
         files.join("\n"),
         n = creatives.len()
     );
@@ -329,7 +419,27 @@ fn brief_markdown(brief: &Value, c: &Value) -> String {
         s(&brief["objective"]),
         s(&brief["hook"])
     ));
-    md.push_str("## Storyboard\n| Thời gian | Vai trò | Hình ảnh | Chữ trên màn hình | Voice | Asset |\n|---|---|---|---|---|---|\n");
+    if let Some(sc) = brief["scenario"].as_object() {
+        md.push_str(&format!(
+            "## Tình huống\n- Bối cảnh: {}\n- Câu chuyện: {}\n\n",
+            sc.get("setting").and_then(Value::as_str).unwrap_or(""),
+            sc.get("situation").and_then(Value::as_str).unwrap_or("")
+        ));
+    }
+    if let Some(cast) = c["characters"].as_array().filter(|a| !a.is_empty()) {
+        md.push_str("## Nhân vật (AI, hư cấu)\n");
+        for ch in cast {
+            md.push_str(&format!(
+                "- **{}** ({}): {} Trang phục: {}\n",
+                ch["character_id"].as_str().unwrap_or(""),
+                ch["role"].as_str().unwrap_or(""),
+                ch["description"].as_str().unwrap_or(""),
+                ch["wardrobe"].as_str().unwrap_or("")
+            ));
+        }
+        md.push('\n');
+    }
+    md.push_str("## Storyboard\n| Thời gian | Nguồn | Vai trò | Hình ảnh | Nhân vật | Chữ trên màn hình | Voice | Asset |\n|---|---|---|---|---|---|---|---|\n");
     for sc in brief["storyboard"]
         .as_array()
         .map(Vec::as_slice)
@@ -342,11 +452,18 @@ fn brief_markdown(brief: &Value, c: &Value) -> String {
                 .replace('\n', " ")
         };
         md.push_str(&format!(
-            "| {}–{}s | {} | {} | {} | {} | {} |\n",
+            "| {}–{}s | {} | {} | {} | {} | {} | {} | {} |\n",
             secs(&sc["start_sec"]),
             secs(&sc["end_sec"]),
+            match sc["source"].as_str() {
+                Some("ai") => "AI",
+                Some("app") => "app",
+                Some("graphic") => "đồ hoạ",
+                _ => "",
+            },
             cell(&sc["role"]),
             cell(&sc["visual"]),
+            str_list(sc, "character_ids").join(", "),
             cell(&sc["on_screen_text"]),
             cell(&sc["voiceover"]),
             match (sc["asset_id"].as_str(), sc["fallback_asset_id"].as_str()) {

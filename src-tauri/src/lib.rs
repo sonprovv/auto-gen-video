@@ -550,6 +550,8 @@ struct BriefArgs {
     ratios: Option<Vec<String>>,
     language: Option<String>,
     concept_ids: Option<Vec<String>>,
+    ai_story: Option<bool>,
+    no_voiceover: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -568,6 +570,8 @@ async fn make_briefs_prompt(args: BriefArgs) -> CmdResult<BriefPromptResult> {
             ratios: args.ratios,
             language: args.language.filter(|l| !l.trim().is_empty()),
             concept_ids: args.concept_ids,
+            ai_story: args.ai_story.unwrap_or(false),
+            no_voiceover: args.no_voiceover.unwrap_or(false),
         };
         let p = build_briefs_prompt(&project, &opts).map_err(err)?;
         Ok(BriefPromptResult {

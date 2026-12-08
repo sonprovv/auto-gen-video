@@ -16,6 +16,8 @@ pub const SCHEMA_REFERENCE_ANALYSIS: &str =
 pub const SCHEMA_CREATIVE_DNA: &str = include_str!("../../../schemas/creative_dna.schema.json");
 pub const TEMPLATE_MUSE_BRIEFS: &str = include_str!("../../../templates/muse_briefs.md");
 pub const SCHEMA_BRIEFS: &str = include_str!("../../../schemas/briefs.schema.json");
+/// Identity reference chart prompt for Muse, one per fictional character.
+pub const TEMPLATE_CHARACTER_SHEET: &str = include_str!("../../../templates/character_sheet.json");
 pub const SCHEMA_APP_PROFILE: &str = include_str!("../../../schemas/app_profile.schema.json");
 pub const SCHEMA_TIKTOK_PROFILE: &str = include_str!("../../../schemas/tiktok_profile.schema.json");
 
