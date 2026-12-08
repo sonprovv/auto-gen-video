@@ -11,7 +11,7 @@ Chế độ: {{mode}}
 ```json
 {{metadata_json}}
 ```
-
+{{source_info}}
 ## Phân cảnh FFmpeg phát hiện (ngưỡng scene {{scene_threshold}})
 {{scene_list}}
 

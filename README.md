@@ -12,6 +12,7 @@ Máy không chạy AI local. Rust + FFmpeg lo phần dữ liệu, ChatGPT Web ph
 | 2 | Kiểm tra JSON phân tích, prompt sửa lỗi, Creative DNA (Template B) | ✅ |
 | 3 | Asset thật, brief cho Muse (Template C), kiểm tra, export JSON/CSV/TXT/MD | ✅ |
 | 4 | Giao diện desktop Tauri (React) cho toàn bộ quy trình | ✅ |
+| – | Skill Claude Code chạy tự động cả quy trình, tải mẫu bằng yt-dlp | ✅ |
 
 ## Cài đặt (không cài gì global ngoài Rust)
 
@@ -64,6 +65,23 @@ App đi theo các bước ở thanh bên: **Video mẫu → Phân tích → Crea
 - Phần Cài đặt có thư mục FFmpeg và địa chỉ Muse. App không tự đoán dịch vụ Muse.
 
 App chỉ đọc và ghi file trong project đang mở. Nó chỉ mở được 2 địa chỉ cố định là ChatGPT và địa chỉ Muse bạn đã nhập. Không gửi gì tự động.
+
+## Chạy tự động bằng Claude Code (skill)
+
+Skill [`.claude/skills/creative-analyzer`](.claude/skills/creative-analyzer/SKILL.md) cho Claude Code chạy trọn quy trình: tải video mẫu, preprocess, phân tích, Creative DNA, brief, kiểm tra và sửa lỗi, rồi export. Claude tự đọc contact sheet và đóng vai ChatGPT Web. Kết quả vẫn phải qua `rca check` như khi dán từ ChatGPT.
+
+Ví dụ yêu cầu: *"Chạy creative analyzer cho app Cutie Charge, mẫu lấy 5 video từ https://www.tiktok.com/@batteryicon"*.
+
+Tải video mẫu dùng `scripts/fetch-refs.mjs`, cần yt-dlp. Script tìm yt-dlp theo thứ tự: biến `RCA_YTDLP`, `tools/yt-dlp/`, rồi `PATH`. Cài bản portable vào `tools/yt-dlp` (không cài global):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-ytdlp.ps1
+node scripts\fetch-refs.mjs https://www.tiktok.com/@kenh --list --scan 30   # xem danh sách và lượt xem
+node scripts\fetch-refs.mjs https://www.tiktok.com/@kenh --out output\mau --ids 123,456
+node scripts\fetch-refs.mjs https://www.tiktok.com/@kenh --out output\mau --count 5   # lấy 5 video nhiều view nhất
+```
+
+Mỗi thư mục tải về có `refs.json` ghi lượt xem và tiêu đề của từng video.
 
 ## Dùng
 

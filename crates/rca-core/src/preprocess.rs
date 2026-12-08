@@ -325,6 +325,34 @@ pub fn run_batch(
     Ok(report)
 }
 
+/// The `refs.json` entry for `source` (written by scripts/fetch-refs.mjs in
+/// the download folder), matched by file name. Only descriptive fields are
+/// kept; a missing or unreadable index is simply no information.
+fn source_info(source: &Path) -> Option<serde_json::Value> {
+    let index = source.parent()?.join("refs.json");
+    let text = fs::read_to_string(index).ok()?;
+    let index: serde_json::Value =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let name = source.file_name()?.to_string_lossy().to_lowercase();
+    let entry = index["refs"].as_array()?.iter().find(|r| {
+        r["file"]
+            .as_str()
+            .and_then(|f| {
+                Path::new(f)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase())
+            })
+            .is_some_and(|n| n == name)
+    })?;
+    let mut out = serde_json::Map::new();
+    for key in ["url", "uploader", "title", "views", "likes", "fetched_at"] {
+        if let Some(v) = entry.get(key).filter(|v| !v.is_null()) {
+            out.insert(key.into(), v.clone());
+        }
+    }
+    Some(serde_json::Value::Object(out))
+}
+
 fn process_one(
     tools: &FfmpegTools,
     source: &Path,
@@ -374,6 +402,7 @@ fn process_one(
             "variable frame rate suspected; timestamps come from seeking, not frame numbers".into(),
         );
     }
+    let source_info = source_info(source);
     write_json(
         &dir.join("metadata.json"),
         &serde_json::json!({
@@ -382,6 +411,7 @@ fn process_one(
             "file_name": source.file_name().map(|n| n.to_string_lossy().into_owned()),
             "sha256": hash,
             "metadata": &meta,
+            "source_info": &source_info,
         }),
     )?;
     check()?;
@@ -468,6 +498,7 @@ fn process_one(
         scenes: &scenes,
         frames: &frames,
         contact_sheets: &sheets,
+        source_info: source_info.as_ref(),
     });
     let prompt_path = dir.join("prompt.md");
     fs::write(&prompt_path, prompt).at(&prompt_path)?;
@@ -642,6 +673,24 @@ pub fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_info_comes_from_refs_json_next_to_the_video() {
+        let tmp = crate::testutil::TempDir::new();
+        let video = tmp.path().join("123.mp4");
+        fs::write(&video, b"x").unwrap();
+        assert!(source_info(&video).is_none());
+        fs::write(
+            tmp.path().join("refs.json"),
+            r#"{"refs":[{"id":"9","file":"C:\\elsewhere\\9.mp4","views":1},
+                        {"id":"123","file":"D:\\old\\path\\123.MP4","url":"https://t/123","views":87400,"likes":null,"duration_sec":20}]}"#,
+        )
+        .unwrap();
+        let info = source_info(&video).unwrap();
+        assert_eq!(info["url"], "https://t/123");
+        assert_eq!(info["views"], 87400);
+        assert!(info.get("likes").is_none() && info.get("duration_sec").is_none());
+    }
 
     #[test]
     fn scale_only_when_needed() {

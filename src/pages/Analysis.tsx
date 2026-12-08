@@ -57,7 +57,7 @@ function VideoCard({ video: v, view, onView }: { video: VideoView; view: Project
         )}
       </div>
       <Issues report={v.analysis} />
-      {v.analysis.normalized && <p className="hint">Đã gỡ ```/chữ thừa khỏi câu trả lời; bản gốc lưu ở analysis.raw.txt.</p>}
+      {v.analysis.normalized && <p className="hint">Đã chuẩn hoá câu trả lời thành analysis.json; bản gốc lưu ở analysis.raw.txt.</p>}
       <PasteBox
         placeholder={v.analysis.status === "missing" ? "Dán câu trả lời của ChatGPT…" : "Dán câu trả lời mới để thay bản hiện tại…"}
         onSave={async (text) => onView(await api.saveAnswer(view.path, `analysis:${v.video_id}`, text))}

@@ -57,6 +57,19 @@ pub struct AnalysisPromptInput<'a> {
     pub scenes: &'a [Scene],
     pub frames: &'a [FrameRecord],
     pub contact_sheets: &'a [String],
+    /// Where the video came from (URL, views, caption), from a `refs.json`
+    /// written by scripts/fetch-refs.mjs next to the video.
+    pub source_info: Option<&'a serde_json::Value>,
+}
+
+fn source_section(info: Option<&serde_json::Value>) -> String {
+    let Some(info) = info else {
+        return String::new();
+    };
+    format!(
+        "\n## Nguồn video\n```json\n{}\n```\nLượt xem/thích là số organic lúc tải, không phải số liệu quảng cáo. Có thể nhắc trong \"summary\" để so sánh, nhưng không kết luận hiệu quả từ đó.\n",
+        serde_json::to_string_pretty(info).unwrap_or_default()
+    )
 }
 
 pub fn build_analysis_prompt(input: &AnalysisPromptInput) -> String {
@@ -128,6 +141,7 @@ pub fn build_analysis_prompt(input: &AnalysisPromptInput) -> String {
             ("mode", input.mode.as_str()),
             ("contact_sheets", &sheets),
             ("metadata_json", &metadata_json),
+            ("source_info", &source_section(input.source_info)),
             ("scene_threshold", &format!("{:.2}", input.scene_threshold)),
             ("scene_list", &scene_list),
             ("frame_manifest", &frame_manifest),
@@ -166,6 +180,7 @@ mod tests {
             "mode",
             "contact_sheets",
             "metadata_json",
+            "source_info",
             "scene_threshold",
             "scene_list",
             "frame_manifest",

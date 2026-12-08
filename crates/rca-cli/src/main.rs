@@ -319,7 +319,7 @@ fn status_tag(s: CheckStatus) -> &'static str {
 
 fn print_report(r: &CheckReport, dir: &Path) {
     let note = if r.normalized {
-        "  (đã gỡ ```/chữ thừa, bản gốc lưu .raw.txt)"
+        "  (đã chuẩn hoá thành .json, bản gốc lưu .raw.txt)"
     } else {
         ""
     };
