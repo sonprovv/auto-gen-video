@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rca/tiktok_profile/1.0",
+  "title": "tiktok_profile",
+  "type": "object",
+  "required": ["channel_name", "topic", "language"],
+  "properties": {
+    "channel_name": { "type": "string", "minLength": 1 },
+    "topic": { "type": "string", "minLength": 1 },
+    "audience": { "type": ["string", "null"] },
+    "style": { "type": "array", "items": { "type": "string" } },
+    "language": { "type": "string", "minLength": 2 },
+    "goal": { "enum": ["retention", "affiliate", "awareness", "other"] },
+    "product": { "type": ["string", "null"] },
+    "duration_sec": { "type": "number", "minimum": 1 },
+    "aspect_ratio": { "type": "string" },
+    "briefs_per_day": { "type": "integer", "minimum": 1 }
+  }
+}

@@ -39,6 +39,9 @@ impl RefPackage {
 pub fn load_packages(project: &Path) -> Result<Vec<RefPackage>> {
     let refs = project.join("references");
     let mut out = Vec::new();
+    if !refs.is_dir() {
+        return Ok(out);
+    }
     for entry in fs::read_dir(&refs).at(&refs)?.flatten() {
         let dir = entry.path();
         if dir.join("package.json").is_file() {

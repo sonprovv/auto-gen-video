@@ -1,0 +1,365 @@
+//! Stage 5 of the plan: expand each brief into one creative per ratio and
+//! write the Muse package (JSON, CSV, TXT, Markdown, optional asset copies).
+//! Nothing is sent anywhere.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::assets::{load_manifest, slug, AssetManifest};
+use crate::briefs::{check_briefs, ratio_size, BriefsRequest};
+use crate::check::str_list;
+use crate::error::{IoContext, RcaError, Result};
+use crate::preprocess::{read_json, write_json};
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ExportSummary {
+    pub dir: String,
+    pub creatives: usize,
+    pub ready: usize,
+    pub needs_assets: usize,
+    pub needs_review: usize,
+    pub copied_assets: usize,
+    pub warnings: Vec<String>,
+}
+
+pub fn export(project: &Path, copy_assets: bool) -> Result<ExportSummary> {
+    let report = check_briefs(project)?;
+    if !report.status.is_usable() {
+        return Err(RcaError::Invalid(
+            "briefs.json is missing or invalid; run `rca briefs` and `rca check` first".into(),
+        ));
+    }
+    let request: BriefsRequest = read_json(&project.join("briefs_request.json")).map_err(|_| {
+        RcaError::Invalid("briefs_request.json is missing; run `rca briefs` again".into())
+    })?;
+    let briefs: Value = read_json(&project.join("briefs.json"))?;
+    let manifest = load_manifest(project)?;
+
+    let out = project.join("export");
+    let creatives_dir = out.join("creatives");
+    if creatives_dir.exists() {
+        fs::remove_dir_all(&creatives_dir).at(&creatives_dir)?;
+    }
+    fs::create_dir_all(&creatives_dir).at(&creatives_dir)?;
+
+    let mut summary = ExportSummary {
+        dir: out.display().to_string(),
+        ..Default::default()
+    };
+    let mut creatives = Vec::new();
+    let empty = Vec::new();
+    for brief in briefs["briefs"].as_array().unwrap_or(&empty) {
+        for ratio in &request.ratios {
+            let creative = expand(brief, ratio, &request, &manifest);
+            let id = creative["creative_id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            let dir = creatives_dir.join(&id);
+            fs::create_dir_all(&dir).at(&dir)?;
+            let prompt_path = dir.join("prompt.txt");
+            fs::write(
+                &prompt_path,
+                creative["prompt"].as_str().unwrap_or_default(),
+            )
+            .at(&prompt_path)?;
+            write_json(&dir.join("storyboard.json"), &creative["storyboard"])?;
+            let md_path = dir.join("brief.md");
+            fs::write(&md_path, brief_markdown(brief, &creative)).at(&md_path)?;
+            match creative["status"].as_str() {
+                Some("ready") => summary.ready += 1,
+                Some("needs_assets") => summary.needs_assets += 1,
+                _ => summary.needs_review += 1,
+            }
+            creatives.push(creative);
+        }
+    }
+    summary.creatives = creatives.len();
+
+    if copy_assets {
+        let assets_dir = out.join("assets");
+        fs::create_dir_all(&assets_dir).at(&assets_dir)?;
+        let mut used: Vec<&str> = creatives
+            .iter()
+            .flat_map(|c| str_list(c, "asset_ids"))
+            .collect();
+        used.sort_unstable();
+        used.dedup();
+        for id in used {
+            let Some(asset) = manifest.get(id) else {
+                continue;
+            };
+            let src = PathBuf::from(&asset.file);
+            let ext = src
+                .extension()
+                .map(|e| e.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let dest = assets_dir.join(format!("{}.{ext}", asset.asset_id));
+            match fs::copy(&src, &dest) {
+                Ok(_) => summary.copied_assets += 1,
+                Err(e) => summary.warnings.push(format!(
+                    "could not copy asset {id} from {}: {e}",
+                    src.display()
+                )),
+            }
+        }
+    }
+
+    let project_id = project
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "project".into());
+    let created = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    write_json(
+        &out.join("muse_input.json"),
+        &json!({
+            "schema_version": "1.0",
+            "project_id": project_id,
+            "mode": request.mode,
+            "generated_unix": created,
+            "note": "Internal export format, not a Muse API schema. Submit each prompt by hand.",
+            "creatives": creatives,
+        }),
+    )?;
+    let csv_path = out.join("prompts.csv");
+    fs::write(&csv_path, prompts_csv(&creatives)).at(&csv_path)?;
+    let txt_path = out.join("prompts.txt");
+    fs::write(&txt_path, prompts_txt(&creatives)).at(&txt_path)?;
+    write_json(&out.join("report.json"), &summary)?;
+    Ok(summary)
+}
+
+fn expand(brief: &Value, ratio: &str, request: &BriefsRequest, manifest: &AssetManifest) -> Value {
+    let concept = brief["concept_id"].as_str().unwrap_or("concept");
+    let creative_id = format!("{}_{}", slug(concept), ratio.replace(':', "x"));
+    let (w, h) = ratio_size(ratio).unwrap_or((1080, 1920));
+    let note = brief["ratio_notes"]
+        .as_array()
+        .and_then(|a| a.iter().find(|n| n["ratio"] == ratio))
+        .and_then(|n| n["notes"].as_str())
+        .unwrap_or("Keep text and key UI inside the safe area.");
+    let asset_ids = str_list(brief, "asset_ids");
+    let attachments: Vec<String> = asset_ids
+        .iter()
+        .filter_map(|id| manifest.get(id))
+        .map(|a| {
+            let name = Path::new(&a.file)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            format!("{} ({name})", a.asset_id)
+        })
+        .collect();
+    let orientation = match ratio {
+        "9:16" | "4:5" => "vertical",
+        "16:9" => "horizontal",
+        _ => "square",
+    };
+    let mut prompt = format!(
+        "{}\n\nFormat: {ratio} {orientation}, {w}x{h}, {} seconds.\nLayout for {ratio}: {note}",
+        brief["prompt_en"].as_str().unwrap_or("").trim(),
+        fmt_secs(request.duration_sec)
+    );
+    if !attachments.is_empty() {
+        prompt.push_str(&format!("\nAttached assets: {}.", attachments.join(", ")));
+    }
+    if let Some(neg) = brief["negative_prompt"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+    {
+        prompt.push_str(&format!("\nAvoid: {}", neg.trim()));
+    }
+
+    json!({
+        "creative_id": creative_id,
+        "concept_id": concept,
+        "title": brief["title"],
+        "reference_ids": brief["reference_ids"],
+        "pattern_ids": brief["pattern_ids"],
+        "duration_sec": request.duration_sec,
+        "aspect_ratio": ratio,
+        "resolution": format!("{w}x{h}"),
+        "language": request.language,
+        "asset_ids": asset_ids,
+        "storyboard": brief["storyboard"],
+        "prompt": prompt,
+        "prompt_vi": brief["prompt_vi"],
+        "negative_prompt": brief["negative_prompt"],
+        "acceptance_criteria": brief["acceptance_criteria"],
+        "missing_assets": brief["missing_assets"],
+        "status": brief["status"],
+    })
+}
+
+fn fmt_secs(s: f64) -> String {
+    if s.fract() == 0.0 {
+        format!("{s:.0}")
+    } else {
+        format!("{s}")
+    }
+}
+
+fn secs(v: &Value) -> String {
+    v.as_f64().map(fmt_secs).unwrap_or_else(|| "?".into())
+}
+
+fn brief_markdown(brief: &Value, c: &Value) -> String {
+    let s = |v: &Value| v.as_str().unwrap_or("").to_string();
+    let list = |v: &Value| -> String {
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(|x| format!("- {x}\n"))
+                    .collect::<String>()
+            })
+            .unwrap_or_default()
+    };
+    let mut md = format!(
+        "# {} — {}\n\n- Creative: `{}`\n- Trạng thái: **{}**\n- Tỷ lệ: {} ({}), {} giây, ngôn ngữ {}\n- Concept: `{}` · Reference: {}\n- Asset: {}\n\n",
+        s(&c["title"]),
+        s(&c["aspect_ratio"]),
+        s(&c["creative_id"]),
+        s(&c["status"]),
+        s(&c["aspect_ratio"]),
+        s(&c["resolution"]),
+        secs(&c["duration_sec"]),
+        s(&c["language"]),
+        s(&c["concept_id"]),
+        str_list(c, "reference_ids").join(", "),
+        str_list(c, "asset_ids").join(", "),
+    );
+    md.push_str(&format!(
+        "## Mục tiêu\n{}\n\n## Hook\n{}\n\n",
+        s(&brief["objective"]),
+        s(&brief["hook"])
+    ));
+    md.push_str("## Storyboard\n| Thời gian | Vai trò | Hình ảnh | Chữ trên màn hình | Voice | Asset |\n|---|---|---|---|---|---|\n");
+    for sc in brief["storyboard"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+    {
+        let cell = |v: &Value| {
+            v.as_str()
+                .unwrap_or("")
+                .replace('|', "\\|")
+                .replace('\n', " ")
+        };
+        md.push_str(&format!(
+            "| {}–{}s | {} | {} | {} | {} | {} |\n",
+            secs(&sc["start_sec"]),
+            secs(&sc["end_sec"]),
+            cell(&sc["role"]),
+            cell(&sc["visual"]),
+            cell(&sc["on_screen_text"]),
+            cell(&sc["voiceover"]),
+            cell(&sc["asset_id"])
+        ));
+    }
+    md.push_str(&format!(
+        "\n## Nhạc / voice / CTA\n- Nhạc: {}\n- Voice: {}\n- CTA: {}\n\n",
+        s(&brief["music"]),
+        s(&brief["voice"]),
+        s(&brief["cta"])
+    ));
+    md.push_str(&format!(
+        "## Prompt cho Muse\n```text\n{}\n```\n\n",
+        s(&c["prompt"])
+    ));
+    if let Some(vi) = brief["prompt_vi"].as_str() {
+        md.push_str(&format!("## Bản tiếng Việt\n{vi}\n\n"));
+    }
+    md.push_str(&format!(
+        "## Điều cấm\n{}\n\n",
+        s(&brief["negative_prompt"])
+    ));
+    md.push_str(&format!(
+        "## Tiêu chí nghiệm thu\n{}\n",
+        list(&brief["acceptance_criteria"])
+    ));
+    let missing = list(&brief["missing_assets"]);
+    if !missing.is_empty() {
+        md.push_str(&format!("\n## Còn thiếu asset\n{missing}"));
+    }
+    md
+}
+
+/// RFC 4180 quoting, plus a leading `'` on cells a spreadsheet would run as
+/// a formula. UTF-8 with BOM so Excel shows Vietnamese correctly.
+pub fn csv_cell(s: &str) -> String {
+    let guarded = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{s}")
+    } else {
+        s.to_string()
+    };
+    if guarded.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", guarded.replace('"', "\"\""))
+    } else {
+        guarded
+    }
+}
+
+fn prompts_csv(creatives: &[Value]) -> String {
+    let mut out = String::from("\u{feff}");
+    out.push_str("creative_id,concept_id,title,aspect_ratio,duration_sec,language,status,asset_ids,prompt\r\n");
+    for c in creatives {
+        let row = [
+            c["creative_id"].as_str().unwrap_or("").to_string(),
+            c["concept_id"].as_str().unwrap_or("").to_string(),
+            c["title"].as_str().unwrap_or("").to_string(),
+            c["aspect_ratio"].as_str().unwrap_or("").to_string(),
+            c["duration_sec"].to_string(),
+            c["language"].as_str().unwrap_or("").to_string(),
+            c["status"].as_str().unwrap_or("").to_string(),
+            str_list(c, "asset_ids").join(" "),
+            c["prompt"].as_str().unwrap_or("").to_string(),
+        ];
+        out.push_str(
+            &row.iter()
+                .map(|v| csv_cell(v))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        out.push_str("\r\n");
+    }
+    out
+}
+
+fn prompts_txt(creatives: &[Value]) -> String {
+    creatives
+        .iter()
+        .map(|c| {
+            format!(
+                "=== {} | {} | {} ===\n{}\n",
+                c["creative_id"].as_str().unwrap_or(""),
+                c["aspect_ratio"].as_str().unwrap_or(""),
+                c["status"].as_str().unwrap_or(""),
+                c["prompt"].as_str().unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_quoting_and_formula_guard() {
+        assert_eq!(csv_cell("plain"), "plain");
+        assert_eq!(csv_cell("a,b"), "\"a,b\"");
+        assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(csv_cell("line\nbreak"), "\"line\nbreak\"");
+        assert_eq!(csv_cell("=HYPERLINK(\"x\")"), "\"'=HYPERLINK(\"\"x\"\")\"");
+        assert_eq!(csv_cell("-5"), "'-5");
+    }
+}

@@ -122,36 +122,6 @@ pub fn build_dna_prompt(
     })
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct ProjectCheck {
-    pub analyses: Vec<CheckReport>,
-    pub dna: CheckReport,
-}
-
-impl ProjectCheck {
-    pub fn has_errors(&self) -> bool {
-        self.analyses
-            .iter()
-            .chain(std::iter::once(&self.dna))
-            .any(|r| r.status == CheckStatus::Invalid)
-    }
-}
-
-/// Checks every video's analysis and the Creative DNA, and writes the
-/// summary to `<project>/check_report.json`.
-pub fn check_project(project: &Path) -> Result<ProjectCheck> {
-    let mut analyses = Vec::new();
-    for pkg in load_packages(project)? {
-        analyses.push(check_analysis(&pkg)?);
-    }
-    let result = ProjectCheck {
-        analyses,
-        dna: check_dna(project)?,
-    };
-    write_json(&project.join("check_report.json"), &result)?;
-    Ok(result)
-}
-
 /// Checks `<project>/creative_dna.json`. Reference IDs are checked against the
 /// videos that had a valid analysis when the prompt was built.
 pub fn check_dna(project: &Path) -> Result<CheckReport> {

@@ -5,7 +5,8 @@ use std::fs;
 use std::path::Path;
 
 use rca_core::check::CheckStatus;
-use rca_core::dna::{build_dna_prompt, check_project};
+use rca_core::dna::build_dna_prompt;
+use rca_core::project::check_project;
 use rca_core::testutil::TempDir;
 use serde_json::{json, Value};
 

@@ -5,12 +5,16 @@ use std::sync::atomic::AtomicBool;
 use clap::{Parser, Subcommand, ValueEnum};
 use rca_core::check::{CheckReport, CheckStatus};
 use rca_core::contact_sheet::SheetConfig;
-use rca_core::dna::{build_dna_prompt, check_project};
+use rca_core::dna::build_dna_prompt;
 use rca_core::ffmpeg::FfmpegTools;
 use rca_core::metadata::probe;
 use rca_core::preprocess::{collect_inputs, run_batch, PreprocessOptions, Progress, VideoStatus};
+use rca_core::project::check_project;
 use rca_core::sampler::SamplingConfig;
 use rca_core::Mode;
+use rca_core::{
+    assets::scan_assets, briefs::build_briefs_prompt, briefs::BriefsOptions, export::export,
+};
 
 #[derive(Parser)]
 #[command(
@@ -81,6 +85,41 @@ enum Command {
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=20))]
         concepts: Option<u32>,
     },
+    /// Quét thư mục asset thật (logo, screenshot, quay màn hình) vào assets/manifest.json
+    Assets {
+        /// Thư mục project
+        project: PathBuf,
+        /// Thư mục chứa asset
+        dir: PathBuf,
+    },
+    /// Tạo briefs_prompt.md (Template C) từ creative_dna.json + profile + asset
+    Briefs {
+        /// Thư mục project
+        project: PathBuf,
+        /// File JSON App Profile hoặc TikTok Profile
+        #[arg(long)]
+        profile: PathBuf,
+        /// Thời lượng mỗi video, giây (mặc định: 15 app_ads, 30 tiktok)
+        #[arg(long)]
+        duration: Option<f64>,
+        /// Tỷ lệ, cách nhau bởi dấu phẩy (mặc định: 9:16,16:9,1:1 app_ads; 9:16 tiktok)
+        #[arg(long, value_delimiter = ',')]
+        ratios: Option<Vec<String>>,
+        /// Ngôn ngữ chữ/voice (mặc định: theo profile)
+        #[arg(long)]
+        language: Option<String>,
+        /// Chỉ viết brief cho các concept này (mặc định: tất cả)
+        #[arg(long, value_delimiter = ',')]
+        concepts: Option<Vec<String>>,
+    },
+    /// Xuất gói Muse: muse_input.json, prompts.csv/txt, brief.md từng creative
+    Export {
+        /// Thư mục project
+        project: PathBuf,
+        /// Chép các asset được dùng vào export/assets
+        #[arg(long)]
+        copy_assets: bool,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -99,6 +138,28 @@ fn main() -> ExitCode {
             profile,
             concepts,
         } => return dna(project, profile.as_deref(), *concepts),
+        Command::Assets { project, dir } => return assets(project, dir),
+        Command::Briefs {
+            project,
+            profile,
+            duration,
+            ratios,
+            language,
+            concepts,
+        } => {
+            let opts = BriefsOptions {
+                profile: profile.clone(),
+                duration_sec: *duration,
+                ratios: ratios.clone(),
+                language: language.clone(),
+                concept_ids: concepts.clone(),
+            };
+            return briefs(project, &opts);
+        }
+        Command::Export {
+            project,
+            copy_assets,
+        } => return export_cmd(project, *copy_assets),
         _ => {}
     }
     let tools = match FfmpegTools::locate(cli.ffmpeg_dir.as_deref()) {
@@ -109,7 +170,11 @@ fn main() -> ExitCode {
         }
     };
     match cli.command {
-        Command::Check { .. } | Command::Dna { .. } => unreachable!("handled above"),
+        Command::Check { .. }
+        | Command::Dna { .. }
+        | Command::Assets { .. }
+        | Command::Briefs { .. }
+        | Command::Export { .. } => unreachable!("handled above"),
         Command::Probe { file } => match probe(&tools, &file) {
             Ok(m) => {
                 println!("{}", serde_json::to_string_pretty(&m).unwrap_or_default());
@@ -286,6 +351,7 @@ fn check(project: &Path) -> ExitCode {
         print_report(r, &refs.join(&r.subject));
     }
     print_report(&result.dna, project);
+    print_report(&result.briefs, project);
     let usable = result
         .analyses
         .iter()
@@ -336,6 +402,89 @@ fn dna(project: &Path, profile: Option<&Path>, concepts: Option<u32>) -> ExitCod
                 "Dán prompt vào ChatGPT, lưu JSON trả về thành {} rồi chạy `rca check`.",
                 project.join("creative_dna.json").display()
             );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("Lỗi: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn assets(project: &Path, dir: &Path) -> ExitCode {
+    match scan_assets(project, dir) {
+        Ok(m) => {
+            for a in &m.assets {
+                let kind = serde_json::to_value(a.kind)
+                    .ok()
+                    .and_then(|v| v.as_str().map(String::from))
+                    .unwrap_or_default();
+                let desc = if a.description.is_empty() {
+                    "(chưa có mô tả)"
+                } else {
+                    a.description.as_str()
+                };
+                println!("{:<24} {:<17} {}  ← {}", a.asset_id, kind, desc, a.file);
+            }
+            println!(
+                "\n{} asset trong {}. Sửa \"kind\"/\"description\" trong file này nếu cần: ChatGPT chỉ biết asset qua mô tả.",
+                m.assets.len(),
+                rca_core::assets::manifest_path(project).display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("Lỗi: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn briefs(project: &Path, opts: &BriefsOptions) -> ExitCode {
+    match build_briefs_prompt(project, opts) {
+        Ok(p) => {
+            let r = &p.request;
+            println!("Đã tạo {}", project.join(&p.prompt_file).display());
+            println!(
+                "{} concept ({}) × {} tỷ lệ ({}) = {} video, {}s, ngôn ngữ {}",
+                r.concept_ids.len(),
+                r.concept_ids.join(", "),
+                r.ratios.len(),
+                r.ratios.join(", "),
+                r.concept_ids.len() * r.ratios.len(),
+                r.duration_sec,
+                r.language
+            );
+            for w in &p.warnings {
+                println!("cảnh báo: {w}");
+            }
+            println!(
+                "Dán prompt vào ChatGPT, lưu JSON trả về thành {} rồi chạy `rca check`, sau đó `rca export`.",
+                project.join("briefs.json").display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("Lỗi: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn export_cmd(project: &Path, copy_assets: bool) -> ExitCode {
+    match export(project, copy_assets) {
+        Ok(s) => {
+            println!(
+                "Đã xuất {} creative vào {}: {} ready, {} needs_assets, {} needs_review",
+                s.creatives, s.dir, s.ready, s.needs_assets, s.needs_review
+            );
+            if copy_assets {
+                println!("Đã chép {} asset.", s.copied_assets);
+            }
+            for w in &s.warnings {
+                println!("cảnh báo: {w}");
+            }
+            println!("Mở creatives/<id>/brief.md để duyệt, copy prompt.txt sang Muse. Tool không tự gửi đơn.");
             ExitCode::SUCCESS
         }
         Err(e) => {

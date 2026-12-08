@@ -14,6 +14,10 @@ pub const TEMPLATE_FIX_JSON: &str = include_str!("../../../templates/fix_json.md
 pub const SCHEMA_REFERENCE_ANALYSIS: &str =
     include_str!("../../../schemas/reference_analysis.schema.json");
 pub const SCHEMA_CREATIVE_DNA: &str = include_str!("../../../schemas/creative_dna.schema.json");
+pub const TEMPLATE_MUSE_BRIEFS: &str = include_str!("../../../templates/muse_briefs.md");
+pub const SCHEMA_BRIEFS: &str = include_str!("../../../schemas/briefs.schema.json");
+pub const SCHEMA_APP_PROFILE: &str = include_str!("../../../schemas/app_profile.schema.json");
+pub const SCHEMA_TIKTOK_PROFILE: &str = include_str!("../../../schemas/tiktok_profile.schema.json");
 
 /// Replaces every `{{key}}` with its value in one pass, so text inserted from
 /// a value (for example JSON returned by ChatGPT) is never re-expanded.

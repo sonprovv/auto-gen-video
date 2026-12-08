@@ -3,15 +3,20 @@
 //! ready-to-paste ChatGPT prompt). No AI runs locally.
 
 pub mod analysis;
+pub mod assets;
+pub mod briefs;
 pub mod check;
 pub mod contact_sheet;
 pub mod dna;
 pub mod error;
+pub mod export;
 pub mod ffmpeg;
 mod font;
 pub mod hash;
 pub mod metadata;
 pub mod preprocess;
+pub mod profile;
+pub mod project;
 pub mod prompt;
 pub mod sampler;
 pub mod scene;

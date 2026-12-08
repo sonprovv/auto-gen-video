@@ -237,6 +237,9 @@ mod tests {
         for text in [
             crate::prompt::SCHEMA_REFERENCE_ANALYSIS,
             crate::prompt::SCHEMA_CREATIVE_DNA,
+            crate::prompt::SCHEMA_BRIEFS,
+            crate::prompt::SCHEMA_APP_PROFILE,
+            crate::prompt::SCHEMA_TIKTOK_PROFILE,
         ] {
             walk(&serde_json::from_str(text).unwrap(), "$");
         }

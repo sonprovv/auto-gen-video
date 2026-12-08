@@ -1,0 +1,251 @@
+//! Step 3 flow: assets, Template C prompt, brief checks and the Muse export.
+
+use std::fs;
+use std::path::Path;
+
+use rca_core::assets::scan_assets;
+use rca_core::briefs::{build_briefs_prompt, BriefsOptions};
+use rca_core::check::CheckStatus;
+use rca_core::export::export;
+use rca_core::project::check_project;
+use rca_core::testutil::TempDir;
+use serde_json::{json, Value};
+
+fn write(path: &Path, v: &Value) {
+    fs::write(path, serde_json::to_string_pretty(v).unwrap()).unwrap();
+}
+
+fn setup_dna(project: &Path) {
+    write(
+        &project.join("dna_request.json"),
+        &json!({"mode": "app_ads", "reference_ids": ["ref_a", "ref_b"], "concept_count": 2, "profile": null}),
+    );
+    write(
+        &project.join("creative_dna.json"),
+        &json!({
+            "schema_version": "1.0", "mode": "app_ads", "reference_ids": ["ref_a", "ref_b"],
+            "patterns": [
+                {"id": "p01", "category": "hook", "description": "neon reveal", "reference_ids": ["ref_a"], "evidence_level": "observed"},
+                {"id": "p02", "category": "demo", "description": "fast UI scroll", "reference_ids": ["ref_b"], "evidence_level": "observed"}
+            ],
+            "style_groups": [], "transferable": [], "not_transferable": [],
+            "concepts": [
+                {"concept_id": "c1", "title": "Glow", "strategy": "reference_to_creative", "reference_ids": ["ref_a"], "pattern_ids": ["p01"], "hook": "phone lights up", "description": "d", "why_different": "w"},
+                {"concept_id": "c2", "title": "Mix", "strategy": "reference_fusion", "reference_ids": ["ref_a", "ref_b"], "pattern_ids": ["p01", "p02"], "hook": "h", "description": "d", "why_different": "w"}
+            ],
+            "notes": []
+        }),
+    );
+}
+
+fn part(start: f64, end: f64, role: &str, asset: Option<&str>) -> Value {
+    json!({
+        "start_sec": start, "end_sec": end, "role": role, "visual": format!("{role} shot"),
+        "camera": "static", "on_screen_text": if role == "cta" { json!("Download Now") } else { Value::Null },
+        "voiceover": null, "asset_id": asset
+    })
+}
+
+fn brief(
+    concept: &str,
+    storyboard: Vec<Value>,
+    assets: &[&str],
+    status: &str,
+    missing: &[&str],
+) -> Value {
+    json!({
+        "concept_id": concept, "title": format!("Brief {concept}"), "objective": "installs",
+        "hook": "phone lights up", "reference_ids": ["ref_a"], "pattern_ids": ["p01"], "asset_ids": assets,
+        "storyboard": storyboard, "music": "upbeat royalty-free", "voice": null, "cta": "Download Now",
+        "ratio_notes": [
+            {"ratio": "9:16", "notes": "UI centered, text in upper third"},
+            {"ratio": "16:9", "notes": "phone left, text right"},
+            {"ratio": "1:1", "notes": "crop to phone"}
+        ],
+        "prompt_en": "Create a 15-second ad. Open with the phone edge glowing, then show the attached real screen recording, end with logo and Download Now.",
+        "prompt_vi": "Video 15 giây: mở bằng viền điện thoại phát sáng, rồi quay màn hình thật, kết bằng logo và Download Now.",
+        "negative_prompt": "No fake UI, no competitor logos, no prices.",
+        "acceptance_criteria": ["Uses the real screen recording", "Text legible on mobile"],
+        "status": status, "missing_assets": missing
+    })
+}
+
+#[test]
+fn briefs_and_export_flow() {
+    let tmp = TempDir::new();
+    let project = tmp.path().join("du_an");
+    fs::create_dir_all(&project).unwrap();
+    setup_dna(&project);
+
+    let src = TempDir::new();
+    fs::write(src.path().join("logo.png"), b"png bytes").unwrap();
+    fs::write(src.path().join("demo màn hình.mp4"), b"mp4 bytes").unwrap();
+    let manifest = scan_assets(&project, src.path()).unwrap();
+    let ids: Vec<&str> = manifest
+        .assets
+        .iter()
+        .map(|a| a.asset_id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["demo_man_hinh", "logo"]);
+
+    let profile =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/app_profile.example.json");
+    let p = build_briefs_prompt(
+        &project,
+        &BriefsOptions {
+            profile: profile.clone(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(p.request.ratios, vec!["9:16", "16:9", "1:1"]);
+    assert_eq!(p.request.duration_sec, 15.0);
+    assert_eq!(p.request.language, "en");
+    assert_eq!(p.request.concept_ids, vec!["c1", "c2"]);
+    let prompt = fs::read_to_string(project.join("briefs_prompt.md")).unwrap();
+    assert!(prompt.contains("- logo (logo)"), "{prompt}");
+    assert!(prompt.contains("0–3 giây"));
+    assert!(prompt.contains("Edge Lighting (example)"));
+    assert!(prompt.contains("neon reveal"));
+    assert!(!prompt.contains("{{"));
+
+    // Unknown concept and ratio are refused up front.
+    let err = build_briefs_prompt(
+        &project,
+        &BriefsOptions {
+            profile: profile.clone(),
+            concept_ids: Some(vec!["c9".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("c9"));
+    let err = build_briefs_prompt(
+        &project,
+        &BriefsOptions {
+            profile: profile.clone(),
+            ratios: Some(vec!["2:1".into()]),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("2:1"));
+    // Rebuild the real request (the failed calls wrote nothing).
+    build_briefs_prompt(
+        &project,
+        &BriefsOptions {
+            profile: profile.clone(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    // A bad answer: short timeline, "ready" without real footage, unknown
+    // asset, an unbacked offer, and c2 missing.
+    let mut bad = brief(
+        "c1",
+        vec![
+            part(0.0, 3.0, "hook", None),
+            part(3.0, 9.0, "demo", Some("logo")),
+            part(9.0, 12.0, "cta", Some("ui_fake")),
+        ],
+        &["logo", "ui_fake"],
+        "ready",
+        &[],
+    );
+    bad["prompt_en"] = json!("Create a 15-second ad with a free trial banner and 50% off, then show the logo and Download Now.");
+    write(
+        &project.join("briefs.json"),
+        &json!({"schema_version": "1.0", "mode": "app_ads", "language": "en", "duration_sec": 15, "briefs": [bad]}),
+    );
+    let result = check_project(&project).unwrap();
+    assert_eq!(result.dna.status, CheckStatus::Valid, "{:#?}", result.dna);
+    assert_eq!(result.briefs.status, CheckStatus::Invalid);
+    let errors: Vec<String> = result.briefs.errors.iter().map(|e| e.to_string()).collect();
+    let has = |n: &str| errors.iter().any(|e| e.contains(n));
+    assert!(
+        has("ends at 12s but the video must last 15s"),
+        "{errors:#?}"
+    );
+    assert!(has("no demo scene uses a real screenshot"), "{errors:#?}");
+    assert!(has("unknown asset id \"ui_fake\""), "{errors:#?}");
+    assert!(has("no brief for requested concept \"c2\""), "{errors:#?}");
+    assert!(result
+        .briefs
+        .warnings
+        .iter()
+        .any(|w| w.message.contains("free trial")));
+    assert!(project.join("briefs_fix_prompt.md").is_file());
+    assert!(export(&project, false).is_err());
+
+    // A good answer: c1 ready with the screen recording, c2 waiting on assets.
+    let timeline = |demo: &str| {
+        vec![
+            part(0.0, 3.0, "hook", None),
+            part(3.0, 9.0, "demo", Some(demo)),
+            part(9.0, 12.0, "benefit", None),
+            part(12.0, 15.0, "cta", Some("logo")),
+        ]
+    };
+    let c1 = brief(
+        "c1",
+        timeline("demo_man_hinh"),
+        &["demo_man_hinh", "logo"],
+        "ready",
+        &[],
+    );
+    let c2 = brief(
+        "c2",
+        timeline("logo"),
+        &["logo"],
+        "needs_assets",
+        &["screen recording of notification glow"],
+    );
+    write(
+        &project.join("briefs.json"),
+        &json!({"schema_version": "1.0", "mode": "app_ads", "language": "en", "duration_sec": 15, "briefs": [c1, c2]}),
+    );
+    let result = check_project(&project).unwrap();
+    assert!(result.briefs.status.is_usable(), "{:#?}", result.briefs);
+    assert!(!project.join("briefs_fix_prompt.md").exists());
+
+    let s = export(&project, true).unwrap();
+    assert_eq!((s.creatives, s.ready, s.needs_assets), (6, 3, 3));
+    assert_eq!(s.copied_assets, 2);
+    let out = project.join("export");
+    let muse: Value =
+        serde_json::from_str(&fs::read_to_string(out.join("muse_input.json")).unwrap()).unwrap();
+    let creatives = muse["creatives"].as_array().unwrap();
+    let ids: Vec<&str> = creatives
+        .iter()
+        .map(|c| c["creative_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["c1_9x16", "c1_16x9", "c1_1x1", "c2_9x16", "c2_16x9", "c2_1x1"]
+    );
+    let wide = fs::read_to_string(out.join("creatives/c1_16x9/prompt.txt")).unwrap();
+    assert!(
+        wide.contains("16:9 horizontal, 1920x1080, 15 seconds"),
+        "{wide}"
+    );
+    assert!(wide.contains("phone left, text right"));
+    assert!(
+        wide.contains("Attached assets: demo_man_hinh (demo màn hình.mp4), logo (logo.png)"),
+        "{wide}"
+    );
+    let md = fs::read_to_string(out.join("creatives/c2_1x1/brief.md")).unwrap();
+    assert!(
+        md.contains("needs_assets")
+            && md.contains("Còn thiếu asset")
+            && md.contains("| 3–9s | demo"),
+        "{md}"
+    );
+    let csv = fs::read_to_string(out.join("prompts.csv")).unwrap();
+    assert!(csv.starts_with('\u{feff}'));
+    assert_eq!(csv.matches("\r\nc").count(), 6, "{csv}");
+    assert!(out.join("prompts.txt").is_file() && out.join("report.json").is_file());
+    assert!(
+        out.join("assets/demo_man_hinh.mp4").is_file() && out.join("assets/logo.png").is_file()
+    );
+}
