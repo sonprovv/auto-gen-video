@@ -176,6 +176,20 @@ The output has one folder per concept × ratio: `output/<slug>/export/creatives/
 
 The tool never submits to Muse. Optionally show the result: `target/release/rca-desktop.exe <absolute project path>`.
 
+## 8b. Draft videos (users expect to see a video)
+
+Render a draft for each `ready` creative, at least the 9:16 ones:
+
+```
+node scripts/render-draft.mjs output/<slug>/export/creatives/c2_9x16 [--video-start 7]
+```
+
+This writes `draft.mp4` in that folder. It cuts the real assets to the storyboard timing, adds slow zooms, captions in a top band, and a logo + button end card. It has no music. Scenes without an asset become a gradient with the caption.
+
+- `--video-start` skips the part of a screen recording the brief says must not be shown.
+- Check each draft: extract frames at a few timestamps with ffmpeg and read them. Look for captions covering UI and for anything listed in the negative prompt.
+- Send the drafts with the report. Call them drafts; the final ads come from Muse.
+
 ## 9. Report
 
 Write the report in the user's language (Vietnamese for this user). If the request came through Telegram, reply there. Include:

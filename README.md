@@ -83,6 +83,14 @@ node scripts\fetch-refs.mjs https://www.tiktok.com/@kenh --out output\mau --coun
 
 Mỗi thư mục tải về có `refs.json` ghi lượt xem và tiêu đề của từng video.
 
+Dựng video nháp cho một creative đã export (cần `--copy-assets`). Script cắt asset thật theo storyboard, thêm zoom, chữ và end card, không có nhạc:
+
+```powershell
+node scripts\render-draft.mjs output\du_an\export\creatives\c2_9x16 --video-start 7
+```
+
+Kết quả nằm ở `draft.mp4` trong thư mục creative. `--video-start` bỏ qua đoạn đầu của video quay màn hình.
+
 ## Dùng
 
 ```powershell
