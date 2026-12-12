@@ -925,9 +925,7 @@ mod tests {
                 "on_screen_text": "x", "voiceover": null, "asset_id": null
             })
         };
-        let briefs = |visual: &str| {
-            serde_json::json!({ "characters": [], "briefs": [{ "concept_id": "c1", "storyboard": [scene(visual)] }] })
-        };
+        let briefs = |visual: &str| serde_json::json!({ "characters": [], "briefs": [{ "concept_id": "c1", "storyboard": [scene(visual)] }] });
         let warned = |visual: &str| {
             brief_semantics(&briefs(visual), None, None, &AssetManifest::default())
                 .warnings
