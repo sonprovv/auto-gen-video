@@ -14,7 +14,7 @@ use crate::briefs::{check_briefs, ratio_size, BriefsRequest};
 use crate::check::str_list;
 use crate::error::{IoContext, RcaError, Result};
 use crate::preprocess::{read_json, write_json};
-use crate::prompt::TEMPLATE_CHARACTER_SHEET;
+use crate::prompt::{render, TEMPLATE_CHARACTER_PHOTO, TEMPLATE_CHARACTER_SHEET};
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ExportSummary {
@@ -145,7 +145,13 @@ pub fn export(project: &Path, copy_assets: bool) -> Result<ExportSummary> {
     let batch_path = out.join("muse_batch.md");
     fs::write(
         &batch_path,
-        muse_batch(&project_id, &creatives, &manifest, copy_assets, !characters.is_empty()),
+        muse_batch(
+            &project_id,
+            &creatives,
+            &manifest,
+            copy_assets,
+            !characters.is_empty(),
+        ),
     )
     .at(&batch_path)?;
     write_json(&out.join("report.json"), &summary)?;
@@ -253,7 +259,11 @@ fn expand(
 /// first appearance.
 fn brief_characters(brief: &Value, characters: &[Value]) -> Vec<Value> {
     let mut ids: Vec<&str> = Vec::new();
-    for s in brief["storyboard"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+    for s in brief["storyboard"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+    {
         for c in str_list(s, "character_ids") {
             if !ids.contains(&c) {
                 ids.push(c);
@@ -261,15 +271,76 @@ fn brief_characters(brief: &Value, characters: &[Value]) -> Vec<Value> {
         }
     }
     ids.iter()
-        .filter_map(|id| characters.iter().find(|c| c["character_id"] == *id).cloned())
+        .filter_map(|id| {
+            characters
+                .iter()
+                .find(|c| c["character_id"] == *id)
+                .cloned()
+        })
         .collect()
+}
+
+/// Fields of a character's "form" that fill the original photo prompt.
+pub(crate) const CHARACTER_FORM_FIELDS: &[&str] = &[
+    "face_shape",
+    "eyes",
+    "eyebrows",
+    "nose",
+    "lips",
+    "skin",
+    "hair",
+    "marks",
+    "makeup",
+    "body",
+    "moment",
+    "pose",
+    "expression",
+    "setting",
+    "lighting",
+];
+
+/// The complete original-photo form for one character, as JSON text in the
+/// template's own order. A character without a "form" (older briefs) points
+/// each field at its free-text description.
+fn character_photo(c: &Value) -> String {
+    // Values sit inside JSON strings, so escape them and drop the quotes.
+    let escaped = |s: &str| {
+        let q = Value::from(s.trim()).to_string();
+        q[1..q.len() - 1].to_string()
+    };
+    let form = &c["form"];
+    let description = c["description"].as_str().unwrap_or("");
+    let mut vars: Vec<(&str, String)> = CHARACTER_FORM_FIELDS
+        .iter()
+        .map(|k| match (form[*k].as_str(), *k) {
+            (Some(v), _) => (*k, escaped(v)),
+            (None, "moment" | "pose" | "expression" | "setting" | "lighting") => (
+                *k,
+                "natural and unposed, in soft daylight at home".to_string(),
+            ),
+            (None, _) => (*k, escaped(&format!("as described here: {description}"))),
+        })
+        .collect();
+    vars.push(("id", escaped(c["character_id"].as_str().unwrap_or(""))));
+    vars.push((
+        "age",
+        form["age"]
+            .as_u64()
+            .map_or_else(|| "18 or older, as described".into(), |a| a.to_string()),
+    ));
+    vars.push(("wardrobe", escaped(c["wardrobe"].as_str().unwrap_or(""))));
+    let vars: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    render(&TEMPLATE_CHARACTER_PHOTO.replace("\r\n", "\n"), &vars)
+        .trim_end()
+        .to_string()
 }
 
 /// Step-by-step messages that make each fictional character in Muse before
 /// the videos: an original photo, then the identity reference chart.
 fn muse_characters(project_id: &str, characters: &[Value]) -> String {
-    let sheet: Value = serde_json::from_str(TEMPLATE_CHARACTER_SHEET).unwrap_or(Value::Null);
-    let sheet = serde_json::to_string_pretty(&sheet).unwrap_or_default();
+    // Verbatim, so "positive" stays first as in the user's own prompt.
+    let sheet = TEMPLATE_CHARACTER_SHEET.replace("\r\n", "\n");
+    let sheet = sheet.trim_end();
     let mut out = format!(
         "# Muse characters: {project_id}, {n}\n\n\
          Send these in the same Muse chat BEFORE muse_batch.md, one message at a time, and check each result before the next: \
@@ -281,21 +352,13 @@ fn muse_characters(project_id: &str, characters: &[Value]) -> String {
         let id = c["character_id"].as_str().unwrap_or("");
         out.push_str(&format!(
             "\n## {}/{} · {id} · {}\n\n### A. Original photo\n\n---\n\n\
-             Create one true-to-life lifestyle photograph of an original, fictional adult (18 or older) named {id}, who must not resemble any real or famous person. \
-             {} Wearing {}. \
-             Style it like a trendy creator's social media photo taken on a good phone camera, not a studio portrait and not an AI render: \
-             three-quarter body so the outfit shows, {id} slightly off-centre with a confident, friendly pose and a natural smile; \
-             flattering natural daylight in a bright, stylish real-life setting that is softly out of focus behind; \
-             real skin with visible pores and fine texture, light natural makeup; normal eye size and the slight asymmetry of a real face; a few loose hairs; real fabric texture; true colours and light sensor grain. \
-             Attractive and fashionable but tasteful: no suggestive pose, no lingerie or swimwear. \
-             No heavy retouching, plastic skin, beauty-filter glow or perfect symmetry; no doll-like or oversized eyes; no plain studio backdrop; no CGI or illustration look; no text or logos. \
-             This photo is the reference for {id} from now on.\n\n---\n\n### B. Identity reference chart\n\n---\n\n\
-             Using the photo of {id} you just made as the attached original character image, follow this prompt exactly and call the result \"{id} character sheet\":\n\n```json\n{sheet}\n```\n\n---\n",
+             Make one photo of {id} by following this form exactly. Every field counts. Return only the photo; it is the reference for {id} from now on.\n\n```json\n{photo}\n```\n\n---\n\n### B. Identity reference chart\n\n---\n\n\
+             Using the photo of {id} you just made as the attached original character image, follow this prompt exactly and call the result \"{id} character sheet\". The full outfit, for the full-body views, is {wardrobe}:\n\n```json\n{sheet}\n```\n\n---\n",
             i + 1,
             characters.len(),
             c["role"].as_str().unwrap_or(""),
-            c["description"].as_str().unwrap_or("").trim(),
-            c["wardrobe"].as_str().unwrap_or("").trim(),
+            photo = character_photo(c),
+            wardrobe = c["wardrobe"].as_str().unwrap_or("").trim().trim_end_matches('.'),
         ));
     }
     out

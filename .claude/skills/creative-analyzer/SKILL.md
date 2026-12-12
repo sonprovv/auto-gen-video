@@ -199,7 +199,7 @@ Muse gets the export as follows:
 
 - `export/muse_batch.md` is one message for all creatives, with the files in `export/assets` attached once.
 - In story mode there is also `export/muse_characters.md`. It is sent first, in the same chat. Per character:
-  - step A makes an original photo;
+  - step A makes an original photo from the character's `form` (`templates/character_photo.json`);
   - step B turns that photo into the identity reference chart (`templates/character_sheet.json`, Vietnamese labels).
   - The videos then reuse the sheets.
 

@@ -20,7 +20,30 @@
           "character_id": { "type": "string", "minLength": 1 },
           "role": { "type": "string", "minLength": 1 },
           "description": { "type": "string", "minLength": 20 },
-          "wardrobe": { "type": "string", "minLength": 1 }
+          "wardrobe": { "type": "string", "minLength": 1 },
+          "form": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["age", "face_shape", "eyes", "eyebrows", "nose", "lips", "skin", "hair", "marks", "makeup", "body", "moment", "pose", "expression", "setting", "lighting"],
+            "properties": {
+              "age": { "type": "integer", "minimum": 18 },
+              "face_shape": { "type": "string", "minLength": 3 },
+              "eyes": { "type": "string", "minLength": 3 },
+              "eyebrows": { "type": "string", "minLength": 3 },
+              "nose": { "type": "string", "minLength": 3 },
+              "lips": { "type": "string", "minLength": 3 },
+              "skin": { "type": "string", "minLength": 3 },
+              "hair": { "type": "string", "minLength": 3 },
+              "marks": { "type": "string", "minLength": 3 },
+              "makeup": { "type": "string", "minLength": 3 },
+              "body": { "type": "string", "minLength": 3 },
+              "moment": { "type": "string", "minLength": 3 },
+              "pose": { "type": "string", "minLength": 3 },
+              "expression": { "type": "string", "minLength": 3 },
+              "setting": { "type": "string", "minLength": 3 },
+              "lighting": { "type": "string", "minLength": 3 }
+            }
+          }
         }
       }
     },

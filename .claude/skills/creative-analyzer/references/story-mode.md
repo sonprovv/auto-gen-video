@@ -16,16 +16,27 @@ The prompt adds rules 9–10; the check enforces them.
   - `role`: what they are in the story.
   - `description`: a fictional adult (18+). Give gender, age, build, face shape, hair style and colour, eye colour, skin, and personality, in enough detail to generate an original photo.
   - `wardrobe`: trendy Gen-Z fashion that suits the app's audience. Crop tops, off-shoulder tops, shorts or bike shorts and sneakers are fine. Never underwear, swimwear or suggestive poses.
+  - `form`: the fields that fill `templates/character_photo.json`, the form for the original photo. Fill in every one, in English; see below.
   - Never base a character on a real or famous person.
 - **Prompt text.** `prompt_en` names characters by id. The export adds the line that keeps each one identical to their character sheet, and the no-voice line.
 - **No voice.** Set every `voiceover` and the brief's `voice` to null. Keep on-screen text short enough to read during its scene. `music` describes the beat per section.
 
 ## Getting characters right
 
-The character photo decides whether the whole batch looks real, and it took three rounds to learn this:
+The character photo decides whether the whole batch looks real, and it took several rounds to learn this:
+
+- **A complete form, not a paragraph.** The user's own KOC prompt is a structured form: positive, negative, and the face feature by feature. A loose paragraph ("naturally pretty creator, glossy wavy hair") leaves the model to fill the gaps with its average AI face. So the export builds step A from `form` in that same structure, and step B is the user's prompt verbatim.
+  - **Face, one feature per field:** `face_shape`, `eyes`, `eyebrows`, `nose`, `lips`, `skin`, `hair`. Give shape, size, colour and one small irregularity each, as if describing a person in front of you: "the left lid sits a touch lower", not "bright eyes".
+  - **`marks`:** exactly one, with its position. Asking loosely for moles once scattered six of them over a cheek.
+  - **The photo:** `moment` is something she is doing, with `pose`, `expression`, `setting` (a lived-in place, with named everyday objects) and `lighting` (one real source and its side). A person caught in a moment looks real; a person posing for the model does not.
+  - The check warns about beauty-ad words such as "perfect", "glossy" or "studio".
 
 - **"Không thật" (fake).** Idealised words ("large round eyes", "full lips") and a studio setup gave a glassy AI portrait. Write ordinary features with 1–2 real quirks, such as a mole, uneven brows or a crooked tooth.
 - **Real but plain.** The next try looked real, but the user wanted more appeal. Aim for a naturally pretty young creator or KOC: light makeup, styled hair, trendy outfit, flattering daylight, real skin.
 - **Age.** Characters are adults who look 19–22, with the age stated. Never make a teen character in revealing clothes, even if asked; explain and offer a young adult instead.
+
+If a photo still comes back looking generated, find the field that went wrong and change that one, instead of adding more realism words.
+
+TikTok and Meta ask advertisers to label realistic AI-generated people. Mention it in the report so the user can set the label when uploading.
 
 Muse can film hands and phones, but the screen it draws is not the real app. That is why real UI stays in `app` scenes.

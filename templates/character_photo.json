@@ -1,0 +1,32 @@
+{
+  "prompt": {
+    "positive": "Create one 'Original Character Photo' of {{id}}, an original, fictional adult ({{age}} years old) who does not exist and must not resemble any real or famous person. It must pass at first glance as an unedited photo of a real person, taken by a friend on an ordinary phone and sent straight from the camera roll. The primary goal is true photographic realism: a specific person in a real moment, not a rendered beauty image. Treat every item in 'facial_design_details', 'body_and_outfit' and 'photo_details' as a hard constraint. Strictly render the face as a real one: facial width-to-height ratio, cheekbones, jawline and chin as described; normal adult eye size, with one eyelid very slightly different from the other and catchlights only from the light source in the scene; eyebrows with separate hairs and a small gap or uneven edge; a nose with natural nostrils and a soft shadow on one side; lips with fine vertical lines and slightly uneven natural colour. Strictly render the skin as real skin: visible pores on the nose, cheeks and forehead, slightly uneven tone, faint shadows under the eyes, fine facial down, a little natural shine on the nose and forehead, small creases where the face smiles. Strictly render the hair as real hair: single strands, flyaways against the light, an imperfect parting, slightly darker roots. Strictly render the body and clothes as real: natural shoulder and waist proportions, relaxed hands with five fingers, fabric with seams, wrinkles where the body bends and a slightly uneven hem. {{id}} is good-looking the way a popular young creator is in real life: through a lively expression, styled hair, a well-chosen outfit and flattering light, never through retouching. The person reads clearly as an adult. Frame it as a vertical 3:4 photo, from head to just above the knees, {{id}} a little off-centre, the face large and sharp enough to read every feature. The background is an ordinary lived-in place with everyday objects, only slightly soft, the way a phone camera shows it.",
+    "negative": "AI-generated look, CGI, 3D render, illustration, doll-like face, oversized eyes, glassy or glowing irises, perfectly symmetrical face, plastic skin, waxy skin, skin smoothing, airbrushing, beauty filter, excessive beautification, heavy makeup, painted-on freckles, extra moles, scattered dark spots, studio portrait, grey or plain backdrop, ring light, magazine photoshoot, movie lighting, strong background blur, bokeh balls, HDR glow, over-sharpening, oversaturated colours, perfectly arranged hair, spotless showroom interior, mannequin pose, passport photo pose, exaggerated poses, baby-faced, underage look, sexualization, underwear, swimsuits, extra fingers, missing fingers, hand fusion, misaligned features, body distortions, bad anatomy, garbled text, captions, watermarks, logos, signatures, collage, several people, resemblance to a celebrity",
+    "facial_design_details": {
+      "instructions": "Build the face strictly from the features below, as one specific person and not an average pretty face. Keep every small irregularity: they are what makes the face real and recognisable. Do not idealize, beautify or stylize. This face becomes the fixed identity for every later image and video.",
+      "features": {
+        "face_shape": "{{face_shape}}",
+        "eyes": "{{eyes}}",
+        "eyebrows": "{{eyebrows}}",
+        "nose": "{{nose}}",
+        "lips": "{{lips}}",
+        "skin": "{{skin}}",
+        "hair": "{{hair}}",
+        "distinguishing_marks": "{{marks}}; no moles or spots beyond this and what 'skin' lists",
+        "makeup": "{{makeup}}"
+      }
+    },
+    "body_and_outfit": {
+      "body": "{{body}}",
+      "outfit": "{{wardrobe}}"
+    },
+    "photo_details": {
+      "moment": "{{moment}}",
+      "pose": "{{pose}}",
+      "expression": "{{expression}}",
+      "setting": "{{setting}}",
+      "lighting": "{{lighting}}",
+      "camera": "Main camera of a recent phone, about 26 mm equivalent, held by a friend at eye level roughly 1.5 m away; automatic exposure and white balance, the brightest window area slightly blown out, light noise in the shadows, no portrait mode, no filter, no colour grading"
+    }
+  }
+}

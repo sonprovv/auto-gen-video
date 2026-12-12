@@ -13,6 +13,7 @@ use crate::assets::{load_manifest, AssetManifest};
 use crate::check::{check_document, str_list, CheckReport, CheckSpec, Findings};
 use crate::dna::check_dna;
 use crate::error::{IoContext, RcaError, Result};
+use crate::export::CHARACTER_FORM_FIELDS;
 use crate::preprocess::{read_json, write_json};
 use crate::profile::load_profile;
 use crate::prompt::{render, SCHEMA_BRIEFS, TEMPLATE_MUSE_BRIEFS};
@@ -298,6 +299,7 @@ fn extra_rules(r: &BriefsRequest) -> String {
              - Mỗi cảnh ghi \"source\": \"ai\" (người và bối cảnh do Muse tạo bằng AI), \"app\" (asset thật của app) hoặc \"graphic\" (đồ hoạ, end card). Mỗi brief có ít nhất {MIN_AI_SCENES} cảnh \"ai\" và vẫn có cảnh demo \"app\" dùng asset thật.\n\
              - Cảnh \"ai\": \"visual\" mô tả đủ để tạo video: bối cảnh, hành động, biểu cảm, ánh sáng, góc máy. Không vẽ UI app trong cảnh AI: nếu màn hình điện thoại lộ ra thì quay mặt sau, làm mờ, cắt sang cảnh \"app\", hoặc ghép đúng asset thật vào màn hình (khi đó ghi \"asset_id\").\n\
              - Nhân vật: khai báo trong \"characters\" ở cấp gốc, dùng chung cho mọi brief: \"character_id\" (tên ngắn không dấu), \"role\", \"description\" (nhân vật hư cấu, người trưởng thành 18+: giới tính, độ tuổi, dáng người, khuôn mặt, kiểu tóc và màu tóc, màu mắt, làn da, khí chất; đủ chi tiết để tạo ảnh gốc). Nhân vật phải thu hút như một KOC/creator trẻ (trông 19–22 tuổi nhưng luôn ghi rõ tuổi trưởng thành, không bao giờ là tuổi teen dưới 18), xinh tự nhiên, trang điểm nhẹ, tóc được tạo kiểu; nhưng vẫn là người thật: tránh \"mắt to tròn\", \"da hoàn hảo\", \"xinh như búp bê\", và thêm 1–2 nét riêng (nốt ruồi duyên, răng khểnh...) để mặt thật và dễ giữ nhất quán. \"wardrobe\" (thời trang Gen Z theo xu hướng, hợp đối tượng app: crop top, áo trễ vai, quần short/biker short, sneaker... được; không đồ lót, đồ bơi hay tạo dáng gợi cảm). Chọn nhân vật hợp với tình huống và đối tượng của app, không giống người nổi tiếng hay người thật nào. Tối đa {MAX_CHARACTERS} nhân vật cho cả lô. Cảnh có người ghi \"character_ids\".\n\
+             - Mỗi nhân vật có thêm \"form\" (tiếng Anh), điền đủ mọi ô; phần mềm ghép thành form tạo ảnh gốc. Tả như đang nhìn một người thật cụ thể, không tả kiểu \"xinh đẹp hoàn hảo\": \"age\" (số, từ 18), \"face_shape\" (tỷ lệ mặt, gò má, hàm, cằm), \"eyes\" (dáng, mí, khoảng cách, màu), \"eyebrows\", \"nose\" (sống, đầu, cánh mũi), \"lips\", \"skin\" (tông da, chỗ không đều), \"hair\" (màu, độ dài, ngôi, mái), \"marks\" (đúng 1 nét riêng, ghi rõ vị trí), \"makeup\", \"body\"; và cho bức ảnh: \"moment\" (đang làm gì), \"pose\", \"expression\", \"setting\" (nơi thật, có đồ vật đời thường), \"lighting\" (nguồn sáng cụ thể).\n\
              - prompt_en gọi nhân vật bằng character_id; phần mềm tự thêm dòng yêu cầu giữ đúng nhân vật theo bảng nhận diện.\n\
              - Đủ phân cảnh: ít nhất {} cảnh, mỗi cảnh không quá {} giây.\n",
             min_scenes(r.duration_sec),
@@ -378,6 +380,29 @@ const RATIO_WORDS: &[&str] = &[
     "video ngang",
 ];
 
+/// Beauty-ad wording that image models turn into a retouched, doll-like face.
+const IDEALISED_WORDS: &[&str] = &[
+    "perfect",
+    "flawless",
+    "porcelain",
+    "doll",
+    "glossy",
+    "glowing",
+    "radiant",
+    "stunning",
+    "gorgeous",
+    "beautiful",
+    "big eyes",
+    "large eyes",
+    "large round",
+    "big round",
+    "sparkling",
+    "studio",
+    "bokeh",
+    "cinematic",
+    "8k",
+    "masterpiece",
+];
 /// Words that usually mean a price or offer the profile has to back up.
 const OFFER_WORDS: &[&str] = &[
     "$",
@@ -446,7 +471,11 @@ fn brief_semantics(
     let no_voiceover = request.is_some_and(|r| r.no_voiceover);
     let characters: Vec<&str> = v["characters"]
         .as_array()
-        .map(|a| a.iter().filter_map(|c| c["character_id"].as_str()).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|c| c["character_id"].as_str())
+                .collect()
+        })
         .unwrap_or_default();
     let mut unique = HashSet::new();
     for c in &characters {
@@ -465,6 +494,35 @@ fn brief_semantics(
                 characters.len()
             ),
         );
+    }
+    for (i, c) in v["characters"].as_array().into_iter().flatten().enumerate() {
+        let path = format!("$.characters[{i}].form");
+        if c["form"].is_null() {
+            if ai_story {
+                f.warn(
+                    path,
+                    "no \"form\"; fill it in, or the original photo comes out generic",
+                );
+            }
+            continue;
+        }
+        for key in CHARACTER_FORM_FIELDS {
+            let text = c["form"][*key].as_str().unwrap_or("").to_lowercase();
+            let hits: Vec<&str> = IDEALISED_WORDS
+                .iter()
+                .copied()
+                .filter(|w| text.contains(w))
+                .collect();
+            if !hits.is_empty() {
+                f.warn(
+                    format!("{path}.{key}"),
+                    format!(
+                        "\"{}\" makes the photo look AI-generated; describe what is really seen",
+                        hits.join("\", \"")
+                    ),
+                );
+            }
+        }
     }
     let mut used_characters: HashSet<&str> = HashSet::new();
 
@@ -675,7 +733,10 @@ fn brief_semantics(
             if duration > 0.0 && scenes.len() < want {
                 f.warn(
                     format!("{path}.storyboard"),
-                    format!("{} scenes; a story this long needs at least {want}", scenes.len()),
+                    format!(
+                        "{} scenes; a story this long needs at least {want}",
+                        scenes.len()
+                    ),
                 );
             }
         }

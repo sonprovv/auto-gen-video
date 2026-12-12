@@ -280,7 +280,14 @@ fn briefs_and_export_flow() {
 }
 
 /// A scene for story briefs: where it comes from and who is in it.
-fn story_part(start: f64, end: f64, role: &str, source: &str, asset: Option<&str>, cast: &[&str]) -> Value {
+fn story_part(
+    start: f64,
+    end: f64,
+    role: &str,
+    source: &str,
+    asset: Option<&str>,
+    cast: &[&str],
+) -> Value {
     let mut p = part(start, end, role, asset);
     p["source"] = json!(source);
     p["character_ids"] = json!(cast);
@@ -312,8 +319,14 @@ fn story_briefs_with_characters_and_no_voice() {
     .unwrap();
     assert!(p.request.ai_story && p.request.no_voiceover);
     let prompt = fs::read_to_string(project.join("briefs_prompt.md")).unwrap();
-    assert!(prompt.contains("9. Kịch bản tình huống có cảnh AI"), "{prompt}");
-    assert!(prompt.contains("ít nhất 5 cảnh, mỗi cảnh không quá 4 giây"), "{prompt}");
+    assert!(
+        prompt.contains("9. Kịch bản tình huống có cảnh AI"),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains("ít nhất 5 cảnh, mỗi cảnh không quá 4 giây"),
+        "{prompt}"
+    );
     assert!(prompt.contains("10. Không lời"), "{prompt}");
     assert!(!prompt.contains("{{"));
 
@@ -361,8 +374,8 @@ fn story_briefs_with_characters_and_no_voice() {
     );
     good["scenario"] = json!({"setting": "Dorm room at night, warm desk lamp", "situation": "Mai is bored with her plain phone, finds the app and shows her friend Linh"});
     let characters = json!([
-        {"character_id": "mai", "role": "main student", "description": "Vietnamese woman, about 20, slim, round face, long straight black hair with bangs, dark brown eyes, warm light skin, cheerful", "wardrobe": "oversized lavender hoodie"},
-        {"character_id": "linh", "role": "best friend", "description": "Vietnamese woman, about 21, shoulder-length wavy brown hair, oval face, brown eyes, playful and curious", "wardrobe": "white T-shirt and denim jacket"}
+        {"character_id": "mai", "role": "main student", "description": "Vietnamese woman, about 20, slim, round face, long straight black hair with bangs, dark brown eyes, warm light skin, cheerful", "wardrobe": "oversized lavender hoodie", "form": {"age": 20, "face_shape": "soft oval, slightly wider on the left", "eyes": "almond, narrow double lid, dark brown", "eyebrows": "straight, a small gap in the right one", "nose": "low bridge, rounded tip", "lips": "medium, the upper one thinner", "skin": "warm light, pores on the nose", "hair": "long, straight, black", "marks": "one mole under the left eye, from a \"lucky\" day", "makeup": "lip tint only", "body": "slim, 160 cm", "moment": "tidying her desk", "pose": "leaning on the desk", "expression": "half smile", "setting": "dorm room with books and a mug", "lighting": "window on the left"}},
+        {"character_id": "linh", "role": "best friend", "description": "Vietnamese woman, about 21, shoulder-length wavy brown hair, oval face, brown eyes, playful and curious", "wardrobe": "white T-shirt and denim jacket", "form": {"age": 21, "face_shape": "soft oval, slightly wider on the left", "eyes": "almond, narrow double lid, dark brown", "eyebrows": "straight, a small gap in the right one", "nose": "low bridge, rounded tip", "lips": "medium, the upper one thinner", "skin": "warm light, pores on the nose", "hair": "long, straight, black", "marks": "a small scar on the chin", "makeup": "lip tint only", "body": "slim, 160 cm", "moment": "tidying her desk", "pose": "leaning on the desk", "expression": "half smile", "setting": "dorm room with books and a mug", "lighting": "window on the left"}}
     ]);
     write(
         &project.join("briefs.json"),
@@ -370,27 +383,72 @@ fn story_briefs_with_characters_and_no_voice() {
     );
     let result = check_project(&project).unwrap();
     assert!(result.briefs.status.is_usable(), "{:#?}", result.briefs);
-    assert!(result.briefs.warnings.is_empty(), "{:#?}", result.briefs.warnings);
+    assert!(
+        result.briefs.warnings.is_empty(),
+        "{:#?}",
+        result.briefs.warnings
+    );
 
     export(&project, true).unwrap();
     let out = project.join("export");
     let prompt = fs::read_to_string(out.join("creatives/c1_9x16/prompt.txt")).unwrap();
     assert!(
-        prompt.contains("Characters (fictional, generated): mai (main student), linh (best friend)."),
+        prompt
+            .contains("Characters (fictional, generated): mai (main student), linh (best friend)."),
         "{prompt}"
     );
-    assert!(prompt.contains("No voiceover and no spoken lines"), "{prompt}");
+    assert!(
+        prompt.contains("No voiceover and no spoken lines"),
+        "{prompt}"
+    );
     let chars = fs::read_to_string(out.join("muse_characters.md")).unwrap();
     assert!(chars.contains("## 1/2 · mai · main student"), "{chars}");
-    assert!(chars.contains("named mai, who must not resemble any real or famous person"), "{chars}");
-    assert!(chars.contains("Wearing oversized lavender hoodie."), "{chars}");
+    assert!(
+        chars.contains("'Original Character Photo' of mai"),
+        "{chars}"
+    );
+    assert!(
+        chars.contains("must not resemble any real or famous person"),
+        "{chars}"
+    );
+    assert!(
+        chars.contains("\"outfit\": \"oversized lavender hoodie\""),
+        "{chars}"
+    );
+    assert!(!chars.contains("{{"), "{chars}");
+    // Both forms of every character are valid JSON, quotes in values included.
+    let forms: Vec<Value> = chars
+        .split("```json\n")
+        .skip(1)
+        .map(|s| serde_json::from_str(s.split("\n```").next().unwrap()).unwrap())
+        .collect();
+    assert_eq!(forms.len(), 4);
+    assert_eq!(
+        forms[0]["prompt"]["facial_design_details"]["features"]["eyes"],
+        "almond, narrow double lid, dark brown"
+    );
     assert!(chars.contains("\"mai character sheet\""), "{chars}");
-    assert!(chars.contains("Character Identity Fixed Reference Chart"), "{chars}");
+    assert!(
+        chars.contains("Character Identity Fixed Reference Chart"),
+        "{chars}"
+    );
     let batch = fs::read_to_string(out.join("muse_batch.md")).unwrap();
-    assert!(batch.contains("First make the characters with muse_characters.md"), "{batch}");
+    assert!(
+        batch.contains("First make the characters with muse_characters.md"),
+        "{batch}"
+    );
     let md = fs::read_to_string(out.join("creatives/c1_9x16/brief.md")).unwrap();
-    assert!(md.contains("## Tình huống") && md.contains("Dorm room at night"), "{md}");
+    assert!(
+        md.contains("## Tình huống") && md.contains("Dorm room at night"),
+        "{md}"
+    );
     assert!(md.contains("**mai** (main student)"), "{md}");
-    assert!(md.contains("| 0–3s | AI | hook | hook shot | mai |"), "{md}");
-    assert!(md.contains("| 9–12s | AI | benefit | benefit shot | mai, linh |"), "{md}");
+    assert!(
+        md.contains("| 0–3s | AI | hook | hook shot | mai |"),
+        "{md}"
+    );
+    assert!(
+        md.contains("| 9–12s | AI | benefit | benefit shot | mai, linh |"),
+        "{md}"
+    );
 }
