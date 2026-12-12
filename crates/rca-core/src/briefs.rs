@@ -403,6 +403,30 @@ const IDEALISED_WORDS: &[&str] = &[
     "8k",
     "masterpiece",
 ];
+/// Acting and effect words that make live-action AI shots look generated:
+/// Muse plays them as meme faces, mirrored poses and floating sparkles.
+/// Anime-style scenes are exempt, since exaggeration is part of that style.
+const OVERACTED_WORDS: &[&str] = &[
+    "mock horror",
+    "horrified",
+    "gasp",
+    "scream",
+    "squeal",
+    "shriek",
+    "dramatic",
+    "pout",
+    "jaw drop",
+    "doubles over",
+    "jumps for joy",
+    "comic zoom",
+    "speed lines",
+    "sparkle",
+    "confetti",
+    "light sticks",
+    "in unison",
+    "at the same time",
+    "heroic",
+];
 /// Words that usually mean a price or offer the profile has to back up.
 const OFFER_WORDS: &[&str] = &[
     "$",
@@ -634,6 +658,28 @@ fn brief_semantics(
             let source = s["source"].as_str();
             if source == Some("ai") {
                 ai_scenes += 1;
+                let text = format!(
+                    "{} {}",
+                    s["visual"].as_str().unwrap_or(""),
+                    s["camera"].as_str().unwrap_or("")
+                )
+                .to_lowercase();
+                if !text.contains("anime") {
+                    let hits: Vec<&str> = OVERACTED_WORDS
+                        .iter()
+                        .copied()
+                        .filter(|w| text.contains(w))
+                        .collect();
+                    if !hits.is_empty() {
+                        f.warn(
+                            format!("{spath}.visual"),
+                            format!(
+                                "\"{}\" makes a live-action shot look AI-generated; describe small, natural actions as filmed on a phone",
+                                hits.join("\", \"")
+                            ),
+                        );
+                    }
+                }
             }
             if ai_story {
                 if source.is_none() {
@@ -868,6 +914,29 @@ mod tests {
         );
         let h = structure_hint(Mode::AppAds, 30.0);
         assert!(h.contains("0–6 giây") && h.contains("24–30 giây"), "{h}");
+    }
+
+    #[test]
+    fn overacted_live_action_warns_but_anime_does_not() {
+        let scene = |visual: &str| {
+            serde_json::json!({
+                "start_sec": 0, "end_sec": 2, "role": "hook", "source": "ai",
+                "character_ids": [], "visual": visual, "camera": null,
+                "on_screen_text": "x", "voiceover": null, "asset_id": null
+            })
+        };
+        let briefs = |visual: &str| {
+            serde_json::json!({ "characters": [], "briefs": [{ "concept_id": "c1", "storyboard": [scene(visual)] }] })
+        };
+        let warned = |visual: &str| {
+            brief_semantics(&briefs(visual), None, None, &AssetManifest::default())
+                .warnings
+                .iter()
+                .any(|w| w.message.contains("live-action shot"))
+        };
+        assert!(warned("She gasps in mock horror"));
+        assert!(!warned("She raises an eyebrow and laughs"));
+        assert!(!warned("Anime-style: her eyes sparkle in a heroic pose"));
     }
 
     #[test]

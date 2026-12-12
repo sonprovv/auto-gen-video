@@ -41,6 +41,41 @@ Keep two layers apart in every brief:
 
 Do not drop a creative idea because its story uses a theme the app itself lacks. Judge the rights to each story element separately, warn specifically, and offer the closest safe version.
 
+## The app inside the story (default structure)
+
+The second Muse video for Cutie Charge c1 had natural acting but failed anyway: the app scenes were screenshots floating on a purple background, nobody touched the phone, and the "problem" was only a caption. The viewer never saw what was wrong or what changed. Every story brief follows this shape:
+
+1. **Hook** (`ai`, ~2.5 s): the situation.
+2. **Problem on her own phone** (`ai`, ~2 s): close-up of the phone in the character's hand, screen toward the camera, showing only a plain lock screen with a default grey Android status bar. A generic default bar is not the app's UI, so Muse may draw it.
+3. **She uses the app** (`app`, ~3 s): over her shoulder in the same place, her hand holds the phone and the real recording or screenshot is composited onto its screen; her thumb taps along.
+4. **Result on that phone** (`app`, ~2.5 s): the same in-hand shot with the decorated bar from a real screenshot.
+5. **Reaction** (`ai`, ~3 s): a friend sees it; small, natural reaction.
+6. **End card** (`graphic`, 2 s).
+
+Never show app assets as a floating slideshow cut away from the story. The negative prompt allows the plain default bar in AI shots and still bans any drawn Cutie Charge UI. Cutie Charge's `work/build.cjs` has a `story()` helper that builds this shape from a compact spec.
+
+## Motion graphics (the user wants them in every ad)
+
+Plain captions and bare screen footage looked flat to the user. Describe a graphic layer in each scene's `visual` ("Motion graphics: ...") and a caption style once in `prompt_en`:
+
+- **Kinetic captions**: pop in with a bouncy scale-up as a rounded pill with an outline in the brand colours, the key word in an accent colour, a tiny doodle, a quick slide out; upper third, away from the UI.
+- **Problem shot**: a hand-drawn circle around the plain status bar with an arrow and a short bubble ("so plain…").
+- **App shots**: a ripple ring on every tap; speech bubbles with arrows that point at exactly what is being tapped (pattern grid, battery grid, slider, buddy, shortcut row) with 1–3 word labels; a short outline glow on the picked item.
+- **Result shot**: a magnifier lens over the status bar, a "New bar!" bubble, small doodles around it.
+- **Reaction shot**: a few flat heart or star doodles that pop and fade.
+- Overlays are flat graphics on top of the footage: they point at the real UI but never cover or redraw it. List every bubble label exactly; the negative prompt allows only the listed captions and bubble labels.
+
+## Acting in live-action AI shots
+
+The first Muse video (Cutie Charge c1, December 2026) came back with meme faces (open-mouth horror, hand on cheek), both girls raising glossy black phones over their heads in unison, and posed gestures. Every one of those came from a word in the brief: "gasps in mock horror", "comic zoom", "like light sticks". Muse plays emotion words at full volume.
+
+- Write the smallest real version of each reaction: a raised eyebrow, a short laugh, a glance from the phone to a friend, a nudge. One action per shot.
+- Never: gasp, scream, squeal, pout, dramatic, jaw drop, doubles over, jumps for joy, heroic, in unison or at the same time, comic zoom, speed lines, sparkles, confetti. `rca check` warns on these in live-action scenes; anime-style scenes (with "anime" in the visual) are exempt.
+- Phones: an ordinary Android phone in a simple case, held in one hand at chest height, screen tilted away. Not held up high, not glossy black slabs.
+- Camera: "handheld phone footage at eye level, filmed by a friend", not cinematic lighting, bokeh or floating effects.
+- People do not pose for the camera or move in sync; give each person their own action and timing.
+- The export's prompt carries one realism line for this; keep it in every story brief.
+
 ## Anime and fandom stories
 
 The user targets anime fans. Default to a few anime concepts per batch (about 4 of 13), mixed with everyday ones.
