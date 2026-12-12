@@ -18,6 +18,17 @@ node scripts/status.mjs output/<slug>    # one project, step by step
 
 If the app already has a project, continue from its `next:` line instead of starting over, unless the user wants new concepts. The status comes from files only. It cannot know about messages the user sent to Muse by hand or videos they saved elsewhere, so ask when that matters.
 
+### Several apps: keep each one separate
+
+The user runs ads for many apps. Nothing from one app may leak into another.
+
+- **One active project per app**, at `output/<slug>` with its own `profile.json` (`app_id`), refs, assets, cast, export and Muse chat. `status.mjs` shows the app of each project and warns when one app has several active projects or two apps share a character id. Move test runs and replaced projects to `output/_archive/` (move, never delete); folders starting with `_` are not listed.
+- **Find the project by `app_id`**, not by folder name: before starting, read the `app_id` in each project's `profile.json`. Never take features, assets, characters or captions from another app's folder.
+- **Its own cast.** Characters belong to one app. Give a new app new characters with new ids (check `status.mjs` for collisions), unless the user asks to reuse a cast; then copy the photo and form deliberately and note it.
+- **`output/<slug>/NOTES.md`** holds that app's decisions and state: approved character photos (saved in `output/<slug>/characters/<id>.jpg`), what was delivered or sent, what the user asked for. Read it first when continuing; update it after every decision. Generator scripts for briefs go in `output/<slug>/work/`, not the scratchpad.
+- **Memory is for lessons across apps only** (how to prompt Muse, the user's preferences). Never put one app's characters, concepts or progress in memory; they go in that app's `NOTES.md`.
+- **Messages name the app.** In Telegram replies and file names, say which app a set of prompts is for.
+
 Read these only when you reach them:
 
 - `references/story-mode.md`: writing story briefs and characters (step 7)
@@ -37,7 +48,7 @@ Ask once only for what is missing and cannot be found.
 - **Assets** (optional). A folder of real logo, screenshots and screen recordings.
 - **Defaults** unless the user says otherwise:
   - 5 references;
-  - 3 concepts;
+  - 9 concepts in story mode (3 for plain UI ads), each a different everyday situation; see "Scenario variety" in `references/story-mode.md`;
   - 15 s;
   - ratios 9:16, 16:9 and 1:1;
   - **story mode**: `--ai-story --no-voiceover`. Each ad tells a short situation with AI-generated people and settings around the real app footage, with on-screen text and music only. This user asked for it; drop it only if they ask for plain UI ads.
@@ -151,7 +162,7 @@ This is allowed when adb is connected: `%LOCALAPPDATA%\Android\Sdk\platform-tool
 ## 6. Creative DNA (Template B)
 
 ```
-target/release/rca.exe dna output/<slug> --profile output/<slug>/profile.json --concepts 3
+target/release/rca.exe dna output/<slug> --profile output/<slug>/profile.json --concepts 9
 ```
 
 Read `output/<slug>/dna_prompt.md` and write `output/<slug>/creative_dna.txt`.
@@ -203,7 +214,7 @@ Muse gets the export as follows:
   - step B turns that photo into the identity reference chart (`templates/character_sheet.json`, Vietnamese labels).
   - The videos then reuse the sheets.
 
-`rca` itself never submits anything. Optionally show the result: `target/release/rca-desktop.exe <absolute project path>`.
+`rca` itself never submits anything. This user does not want the desktop UI: never open `rca-desktop.exe`. You run every step yourself and hand over the prompts (step 12).
 
 Re-exporting deletes `export/creatives`, drafts included. Rerun step 9 after it.
 
@@ -237,7 +248,8 @@ Write the report in the user's language (Vietnamese for this user). If the reque
 - 3–5 DNA findings, including what must not be copied;
 - each concept with its status, and for `needs_assets`, exactly what to film or capture;
 - features seen in real screenshots that the listing does not confirm;
-- the export path, with `muse_batch.md` and the drafts attached (Telegram can send files);
+- the export path, with `muse_characters.md`, `muse_batch.md`, one file of the 9:16 prompts (one section per concept, with its scenario in a line of Vietnamese) and the drafts attached (Telegram can send files). The user pastes these into Muse to generate the videos;
+- while the user generates character photos and sends them back, review each one against its `form` (angle, proportions, face fields, marks, outfit, left/right) and fix as in "Getting characters right";
 - after step 11: how many videos passed, what is being fixed, and what the user should check by eye or ear.
 
 Quote the `rca check` and `rca export` summary lines. Never claim a step passed unless `rca check` said OK.

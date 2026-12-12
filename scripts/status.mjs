@@ -88,11 +88,25 @@ if (arg) {
   console.log(next ? `next: ${next.next}` : "next: nothing, all steps are done");
 } else {
   const out = join(root, "output");
-  const projects = list(out).filter((d) => existsSync(join(out, d, "references")));
+  // Folders starting with "_" (e.g. output/_archive) are not projects.
+  const projects = list(out).filter((d) => !d.startsWith("_") && existsSync(join(out, d, "references")));
   if (!projects.length) console.log("no projects under output/");
+  const byApp = new Map(); // app_id -> projects
+  const byChar = new Map(); // character_id -> Set of app_ids
   for (const d of projects.sort((a, b) => mtime(join(out, b)) - mtime(join(out, a)))) {
     const s = steps(join(out, d));
     const next = s.find((x) => !x.done);
-    console.log(`${basename(d)}: ${s.filter((x) => x.done).length}/${s.length} done; next: ${next ? next.next : "nothing"}`);
+    const app = json(join(out, d, "profile.json"))?.app_id || "?";
+    byApp.set(app, [...(byApp.get(app) || []), d]);
+    for (const c of json(join(out, d, "briefs.json"))?.characters || []) {
+      byChar.set(c.character_id, (byChar.get(c.character_id) || new Set()).add(app));
+    }
+    console.log(`${basename(d)} [app ${app}]: ${s.filter((x) => x.done).length}/${s.length} done; next: ${next ? next.next : "nothing"}`);
+  }
+  for (const [app, ps] of byApp) {
+    if (app !== "?" && ps.length > 1) console.log(`warning: app ${app} has ${ps.length} active projects (${ps.join(", ")}); keep one, move the rest to output/_archive`);
+  }
+  for (const [id, apps] of byChar) {
+    if (apps.size > 1) console.log(`warning: character "${id}" is used by apps ${[...apps].join(", ")}; give each app its own cast unless the user wants a shared one`);
   }
 }

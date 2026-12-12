@@ -21,6 +21,17 @@ The prompt adds rules 9–10; the check enforces them.
 - **Prompt text.** `prompt_en` names characters by id. The export adds the line that keeps each one identical to their character sheet, and the no-voice line.
 - **No voice.** Set every `voiceover` and the brief's `voice` to null. Keep on-screen text short enough to read during its scene. `music` describes the beat per section.
 
+## Scenario variety
+
+The user wants many different situations, not one story told three ways. Per batch:
+
+- **Spread the situations** over different places and relationships: meeting someone new (bookshop, café), a day out (boardwalk, fair), study (library, campus), shopping (mall kiosk), a group outing (picnic, road trip), night-in (sleepover), plus solo moments (desk, morning/evening mood). No two concepts share a setting.
+- **Tie each story to one verified feature** so the variants test different reasons to install: buddies, patterns, colours and percent, ready-made sets, "on every screen", shortcuts (screenshot, lock, home…).
+- **Vary the hook type** across concepts: an awkward or funny moment, a tease from a friend, a problem caption, a mood shot, a snatch-the-phone gag.
+- **Rotate the cast**: solo, two friends, a new acquaintance, a group of three (at most 3 characters per batch).
+- Each concept is exported in all ratios, so 9 concepts give 27 videos.
+- Writing many briefs by hand is error-prone: generate them with a small node script in the scratchpad that builds the storyboard timings, `asset_ids` and `prompt_en` from a compact scene list, then run `rca check`.
+
 ## Getting characters right
 
 The character photo decides whether the whole batch looks real, and it took several rounds to learn this:
@@ -37,6 +48,15 @@ The character photo decides whether the whole batch looks real, and it took seve
 - **Age.** Characters are adults who look 19–22, with the age stated. Never make a teen character in revealing clothes, even if asked; explain and offer a young adult instead.
 
 If a photo still comes back looking generated, find the field that went wrong and change that one, instead of adding more realism words.
+
+Lessons from mia (December 2026), now built into `templates/character_photo.json`:
+
+- **Camera angle.** "Chest height" alone still gave a top-down shot with a big head and visible shoes. What works: a knee-up, eye-level shot from about 3 m, with checks the result must pass (no shoes, at most a thin strip of floor, vertical door frames, head about 1/7 of the height) and top-down/selfie words in the negative.
+- **Setting.** "A plain corner" pulls the camera close and down. Have the person stand about a metre in front of a plain wall.
+- **Left and right** mean the subject's own; say so, or accessories land on the wrong side.
+- **Do not over-steer colour.** "A faint green ring" turned hazel eyes bright green. Name the main colour plainly.
+- **Freckles spread.** Any freckle wording spread them over both cheeks. Leave them out unless they matter, and say "no freckles anywhere".
+- **Fix the character, not the template**, once the angle is right: each new run fixes one detail and breaks another. When the user accepts a photo, update that character's `description` and `form` to match it, because `muse_input.json` sends the text description with the videos.
 
 TikTok and Meta ask advertisers to label realistic AI-generated people. Mention it in the report so the user can set the label when uploading.
 
