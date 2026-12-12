@@ -1,6 +1,6 @@
 ---
 name: creative-analyzer
-description: Run the whole Rust Creative Analyzer flow without ChatGPT. Download reference ads (TikTok profile or video links, or a local folder), preprocess them, analyse the contact sheets yourself, write the Creative DNA and story-driven Muse briefs (AI scenes, fictional characters, text and music) for a real app, check and fix them, export the Muse package, and paste it into Muse in the user's Chrome with their approval. Use when the user asks to analyse reference/competitor videos, make ad concepts or Muse briefs for an app, or "chạy creative analyzer", "phân tích video mẫu", "lấy mẫu từ tiktok ... làm brief".
+description: Run the whole Rust Creative Analyzer flow without ChatGPT. Download reference ads (TikTok profile or video links, or a local folder), preprocess them, analyse the contact sheets yourself, write the Creative DNA and story-driven Muse briefs (AI scenes, fictional characters, text and music) for a real app, check and fix them, export the Muse package, paste it into Muse in the user's Chrome with their approval, and review the videos Muse returns. Use when the user asks to analyse reference/competitor videos, make ad concepts or Muse briefs for an app, continue or check on such a project, or check finished Muse videos, e.g. "chạy creative analyzer", "phân tích video mẫu", "lấy mẫu từ tiktok ... làm brief", "làm tiếp dự án", "chấm video Muse".
 ---
 
 # Creative Analyzer (end to end)
@@ -8,6 +8,21 @@ description: Run the whole Rust Creative Analyzer flow without ChatGPT. Download
 You play the role the plan gives to ChatGPT Web. The `rca` CLI does the mechanical parts: frames, contact sheets, prompts, validation and export. You do the judgement parts: analysis, DNA and briefs. Every answer goes into a file, and `rca check` must pass before you move on.
 
 Run every command from the repo root (the folder with `Cargo.toml` and `crates/rca-cli`). Below, `<slug>` is a snake_case name taken from the app. Write the paths out in full in commands: `output/<slug>`, `output/<slug>_refs`. Projects under `output/` are gitignored; never commit them. Keep throwaway scripts in a new subfolder of the session scratchpad.
+
+## Start here: new project or existing one?
+
+```
+node scripts/status.mjs                  # every project and its next step
+node scripts/status.mjs output/<slug>    # one project, step by step
+```
+
+If the app already has a project, continue from its `next:` line instead of starting over, unless the user wants new concepts. The status comes from files only. It cannot know about messages the user sent to Muse by hand or videos they saved elsewhere, so ask when that matters.
+
+Read these only when you reach them:
+
+- `references/story-mode.md`: writing story briefs and characters (step 7)
+- `references/muse.md`: drafting, sending and downloading in Muse (step 10)
+- `references/review.md`: checking the finished videos (step 11)
 
 ## 0. Inputs (settle these first, then work without stopping)
 
@@ -168,25 +183,7 @@ Ratios, duration and language are chosen **here**; export has no ratio option. R
 - **Prompts** are ratio-neutral: no "vertical", "16:9" and so on. The export adds a format line for each ratio. On-screen text is exact, in the ad language.
 - **The negative prompt** lists the not_transferable items and the prohibited claims. Phrase offers generically ("no prices, offers or trial wording") so the offer-word check does not fire on the ban itself.
 
-### Story mode (`--ai-story --no-voiceover`)
-
-The prompt adds rules 9–10; the check enforces them.
-
-- **Scenario per brief.** `setting` gives place, time, light and mood. `situation` is an everyday moment the profile's audience knows: a feeling or small problem, then discovering the app, then the payoff and a reaction. Use a different situation per concept, and make it readable without words.
-- **Scene sources.** Every scene gets `"source"`:
-  - `ai`: people and settings Muse generates;
-  - `app`: real assets;
-  - `graphic`: text cards and the end card.
-- **Minimums.** At least 2 `ai` scenes, and at least one `app` demo with a real screenshot or recording. At least 5 scenes for 15 s, none longer than 4 s.
-- **AI scenes never draw the app UI.** Show the phone from the back, blur its screen, cut to an `app` scene, or composite the real screenshot onto the screen (then set `asset_id`).
-- **Characters.** Design them for the situation, the way the user's reference KOC prompt does. Declare them once in top-level `characters`, then put their ids in each scene's `character_ids`. Use at most 3 per batch.
-  - `character_id`: a short ASCII name, e.g. `mai`.
-  - `role`: what they are in the story.
-  - `description`: a fictional adult (18+). Give gender, age, build, face shape, hair style and colour, eye colour, skin, and personality, in enough detail to generate an original photo.
-  - `wardrobe`: trendy Gen-Z fashion that suits the app's audience. Crop tops, off-shoulder tops, shorts or bike shorts and sneakers are fine. Never underwear, swimwear or suggestive poses.
-  - Never base a character on a real or famous person.
-- **Prompt text.** `prompt_en` names characters by id. The export adds the line that keeps each one identical to their character sheet, and the no-voice line.
-- **No voice.** Set every `voiceover` and the brief's `voice` to null. Keep on-screen text short enough to read during its scene. `music` describes the beat per section.
+In story mode (the default), read `references/story-mode.md` before writing: it covers scenarios, scene sources, characters and the no-voice rules.
 
 Run the check. Treat **warnings as defects**: offer words, ratio words, missing layout notes, unused characters, long scenes. Fix and re-check until the briefs are clean (`briefs_fix_prompt.md` on failure).
 
@@ -208,43 +205,9 @@ Muse gets the export as follows:
 
 `rca` itself never submits anything. Optionally show the result: `target/release/rca-desktop.exe <absolute project path>`.
 
-## 8a. Sending to Muse from the user's Chrome
+Re-exporting deletes `export/creatives`, drafts included. Rerun step 9 after it.
 
-Muse (muse.ai) is Meta's personal agent. It has no public API, and its terms require a person to review actions, so **pressing Send always needs the user's approval for that message**.
-
-The user wants you to paste into Muse yourself. `scripts/muse.mjs` drives their Chrome through the Playwright MCP Bridge extension, using the token in the gitignored `.env`.
-
-- **List the messages.**
-  ```
-  node scripts/muse.mjs steps output/<slug>/export/muse_characters.md
-  ```
-  Use `muse_batch.md` for the video batch (one message).
-- **Draft.**
-  ```
-  node scripts/muse.mjs draft <file> --step N [--attach f1,f2] --shot <scratch>/draft.png
-  ```
-  This opens a new Muse tab, attaches the files, fills the box, and leaves the tab open without sending. For the batch, attach every file in `export/assets`.
-- **Chat.** Each project gets its own Muse chat.
-  - The first message goes to a new chat: add `--thread new` (https://muse.ai/thread/new).
-  - After that send, the chat URL is saved in `export/muse_thread.txt`. Later `draft` runs on files in that folder reuse it by themselves.
-  - For `read` and `download`, pass `--thread <that URL>`.
-- **Ask on Telegram.** Name the exact message, e.g. "Gửi bước 1/4 (ảnh gốc nhân vật mai) vào Muse?". Approval covers only what you named. "gửi hết" covers the steps you listed in that question.
-- **Send once approved.** Rerun the same draft command with `--send`, or the user presses Send in the tab.
-- **Wait for Muse.**
-  ```
-  node scripts/muse.mjs read --thread <url> --chars 3000 --shot <scratch>/muse.png
-  ```
-  Look at the screenshot. Character steps go strictly in order: check each photo and sheet before drafting the next step. Redo a photo that looks like a real or famous person, or that drifts from the description.
-- **Get the videos.**
-  ```
-  node scripts/muse.mjs download output/<slug>/export/muse_videos --thread <url>
-  ```
-  Muse often streams media only to the user's own tab: a second tab shows "Không tìm thấy video" (video not found) and the download finds nothing. Then ask the user either to close their Muse tab and retry, or to save the MP4s into that folder themselves.
-- **Review** each MP4 against its `acceptance_criteria`: extract frames with ffmpeg at the scene boundaries and read them.
-
-**Tabs.** Every run opens a tab. `read` and `download` close theirs; `draft` leaves its tab open for review. Do not loop runs. The user dislikes a pile of tabs.
-
-## 8b. Draft videos (users expect to see a video)
+## 9. Draft videos (users expect to see a video)
 
 Render a draft for each `ready` creative, at least the 9:16 ones:
 
@@ -252,13 +215,21 @@ Render a draft for each `ready` creative, at least the 9:16 ones:
 node scripts/render-draft.mjs output/<slug>/export/creatives/c2_9x16 [--video-start 7]
 ```
 
-This writes `draft.mp4` in that folder. It cuts the real assets to the storyboard timing, adds slow zooms, captions in a top band, and a logo + button end card. It has no music. Scenes without an asset become a gradient with the caption.
+This writes `draft.mp4` in that folder. It cuts the real assets to the storyboard timing, adds slow zooms, captions in a top band, and a logo + button end card. It has no music. AI and graphic scenes become a storyboard card: the caption, who is in the scene and what happens.
 
 - `--video-start` skips the part of a screen recording the brief says must not be shown.
 - Check each draft: extract frames at a few timestamps with ffmpeg and read them. Look for captions covering UI and for anything listed in the negative prompt.
 - Send the drafts with the report. Call them drafts; the final ads come from Muse.
 
-## 9. Report
+## 10. Muse
+
+Follow `references/muse.md`. Pressing Send always needs the user's approval for that message.
+
+## 11. Review the finished videos
+
+Follow `references/review.md`. Never pass a Muse video on as finished before this step.
+
+## 12. Report
 
 Write the report in the user's language (Vietnamese for this user). If the request came through Telegram, reply there. Include:
 
@@ -266,7 +237,8 @@ Write the report in the user's language (Vietnamese for this user). If the reque
 - 3–5 DNA findings, including what must not be copied;
 - each concept with its status, and for `needs_assets`, exactly what to film or capture;
 - features seen in real screenshots that the listing does not confirm;
-- the export path, with `muse_batch.md` and the drafts attached (Telegram can send files).
+- the export path, with `muse_batch.md` and the drafts attached (Telegram can send files);
+- after step 11: how many videos passed, what is being fixed, and what the user should check by eye or ear.
 
 Quote the `rca check` and `rca export` summary lines. Never claim a step passed unless `rca check` said OK.
 
@@ -275,6 +247,3 @@ Quote the `rca check` and `rca export` summary lines. Never claim a step passed 
 - Competitor ads often show iPhone lock screens or licensed characters. Neither carries over to an Android app with its own art.
 - Contact sheet labels sit in a strip above each frame. Status-bar detail is visible, so check it.
 - Do not send keystrokes to GUI windows, because they may land in the user's chat apps. Use the CLI, and `scripts/muse.mjs` for Muse; it targets its own tab.
-- Plain UI-only ads felt flat to the user. They want small stories with AI people and settings, text and music only, and enough scenes.
-- First character photo came out as a studio AI portrait: grey backdrop, big glassy eyes, perfect symmetry. The user said "không thật". Causes: idealised words in the description ("large round eyes", "full lips") and a studio setup. Write ordinary features with 1–2 real quirks, such as a mole, uneven brows or a crooked tooth. The next try was real but plain, and the user wanted more appeal. Aim for a naturally pretty young creator or KOC: light makeup, styled hair, trendy outfit, flattering daylight, real skin. Characters stay adults (19–22 looking, age stated). Never make a teen character in revealing clothes, even if asked; explain and offer a young adult instead.
-- Muse makes AI clips of hands and phones on request, but the phone screen it draws is not the real app. Keep real UI to `app` scenes.

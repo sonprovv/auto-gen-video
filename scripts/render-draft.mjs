@@ -37,7 +37,7 @@ if (!Array.isArray(scenes) || scenes.length === 0) fail("storyboard.json has no 
 
 // Ratio from the folder name (c1_9x16) → canvas.
 const ratio = (basename(creativeDir).match(/_(\d+)x(\d+)$/) || []).slice(1).map(Number);
-const [W, H] = ratio[0] === 16 ? [1920, 1080] : ratio[0] === 1 ? [1080, 1080] : [1080, 1920];
+const [W, H] = ratio[0] === 16 ? [1920, 1080] : ratio[0] === 1 ? [1080, 1080] : ratio[0] === 4 ? [1080, 1350] : [1080, 1920];
 const portrait = H > W;
 
 let colors = ["#8B5CF6", "#C4B5FD", "#F9A8D4", "#FFF1F7"];
@@ -137,7 +137,7 @@ scenes.forEach((s, i) => {
   let graph;
 
   if (isCta) {
-    const parts = String(s.on_screen_text || "").split("|").map((t) => t.trim()).filter(Boolean);
+    const parts = String(s.on_screen_text || "").split(/\s*[|·•\n]\s*/).map((t) => t.trim()).filter(Boolean);
     const name = parts.length > 1 ? parts[0] : "";
     const button = parts.length ? parts[parts.length - 1] : "Download Now";
     writeFileSync(join(work, `name_${i}.txt`), name);
@@ -147,13 +147,15 @@ scenes.forEach((s, i) => {
     if (logo) inputs.push("-loop", "1", "-framerate", String(FPS), "-t", String(dur), "-i", logo);
     const L = Math.round(Math.min(W, H) * 0.34);
     const big = Math.round(capSize * 1.15);
-    const bw = Math.round(Math.min(W, H) * 0.56), bh = Math.round(big * 2.1);
+    const btnSize = Math.round(big * 0.8);
+    // Wide enough for the label (bold glyphs average ~0.62 em).
+    const bw = Math.min(Math.round(W * 0.9), Math.max(Math.round(Math.min(W, H) * 0.56), Math.round(button.length * btnSize * 0.62 + btnSize * 2))), bh = Math.round(big * 2.1);
     const by = Math.round(H * (portrait ? 0.62 : 0.68));
     graph =
       (logo ? `[1:v]scale=${L}:${L}:force_original_aspect_ratio=decrease,format=rgba,fade=t=in:st=0:d=0.3:alpha=1[logo];[0:v][logo]overlay=(W-w)/2:${Math.round(H * (portrait ? 0.28 : 0.16))}[b0];[b0]` : `[0:v]`) +
       `drawtext=fontfile=font.ttf:textfile=name_${i}.txt:fontsize=${big}:fontcolor=0x3B0764:x=(w-text_w)/2:y=${by - Math.round(big * 2.2)}:alpha='min(1,max(0,(t-0.3)/0.3))',` +
       `drawbox=x=${(W - bw) / 2}:y=${by}:w=${bw}:h=${bh}:color=${hex(accent)}@1:t=fill:enable='gte(t,0.6)',` +
-      `drawtext=fontfile=font.ttf:textfile=btn_${i}.txt:fontsize=${Math.round(big * 0.8)}:fontcolor=white:x=(w-text_w)/2:y=${by}+(${bh}-text_h)/2:enable='gte(t,0.6)'`;
+      `drawtext=fontfile=font.ttf:textfile=btn_${i}.txt:fontsize=${btnSize}:fontcolor=white:x=(w-text_w)/2:y=${by}+(${bh}-text_h)/2:enable='gte(t,0.6)'`;
   } else if (src && isVideo(src)) {
     const total = mediaDuration(src);
     const speed = 2;
@@ -171,15 +173,23 @@ scenes.forEach((s, i) => {
     const y = top ? "ih*0.02" : "ih/2-(ih/zoom/2)";
     graph = `[0:v]${fill("i")},scale=${W * 2}:${H * 2},zoompan=z='min(1+0.12*on/${frames},1.12)':x='iw/2-(iw/zoom/2)':y='${y}':d=${frames}:s=${W}x${H}:fps=${FPS}`;
   } else {
-    // No footage: soft brand gradient, the caption carries the scene.
+    // No footage (AI shot or graphic): a storyboard card that says what the
+    // finished video will show here, so the story can be judged from the draft.
+    const label = s.source === "ai" ? "AI SCENE" : "GRAPHIC";
+    const who = (s.character_ids || []).join(", ");
+    const size = Math.round(capSize * 0.62);
+    writeFileSync(join(work, `tag_${i}.txt`), who ? `${label}  |  ${who}` : label);
+    writeFileSync(join(work, `card_${i}.txt`), captionLines(s.visual, portrait ? 36 : W === H ? 36 : 62));
     inputs.push("-f", "lavfi", "-i", `gradients=s=${W}x${H}:c0=0xF4F4F5:c1=${hex(soft[1])}:d=${dur}:r=${FPS}:speed=0.015`);
-    graph = `[0:v]null`;
+    graph =
+      `[0:v]drawtext=fontfile=font.ttf:textfile=tag_${i}.txt:fontsize=${size}:fontcolor=${hex(accent)}:x=(w-text_w)/2:y=${band + Math.round(H * 0.08)},` +
+      `drawtext=fontfile=font.ttf:textfile=card_${i}.txt:fontsize=${size}:fontcolor=0x3F3F46:text_align=center:line_spacing=${Math.round(size * 0.4)}:x=(w-text_w)/2:y=${band + Math.round(H * 0.08) + size * 2}`;
   }
 
   graph += (text ? `,${caption(capFile)}` : "") + `,fade=t=in:st=0:d=0.15,format=yuv420p[out]`;
   run(ffmpeg, ["-y", "-hide_banner", "-loglevel", "error", ...inputs, "-filter_complex", graph, "-map", "[out]", "-t", String(dur), "-r", String(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", seg], work);
   segments.push(seg);
-  console.log(`  ${String(s.start_sec).padStart(4)}–${s.end_sec}s ${s.role.padEnd(9)} ${assetId ? assetId + (s.asset_id ? "" : " (stand-in)") : "(graphic)"}`);
+  console.log(`  ${String(s.start_sec).padStart(4)}–${s.end_sec}s ${s.role.padEnd(9)} ${assetId ? assetId + (s.asset_id ? "" : " (stand-in)") : s.source === "ai" ? "(AI scene card)" : "(graphic card)"}`);
 });
 
 writeFileSync(join(work, "list.txt"), segments.map((s) => `file '${s}'`).join("\n"));

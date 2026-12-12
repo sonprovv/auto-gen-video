@@ -97,6 +97,22 @@ Muse (muse.ai) là agent cá nhân của Meta, không có API công khai. Điề
 
 Mỗi lần export có thêm `export/muse_batch.md`: một tin nhắn cho cả lô creative. Dán phần dưới dòng `---` vào Muse, rồi đính kèm mọi file trong `export/assets`. Trong app, nút **Copy cả lô cho Muse** chép sẵn phần đó.
 
+Xem từng dự án đang ở bước nào và cần làm gì tiếp:
+
+```powershell
+node scripts\status.mjs                  # mọi dự án
+node scripts\status.mjs output\du_an     # một dự án
+```
+
+Chấm video Muse trả về (để MP4 trong `export/muse_videos`). Lệnh đầu đo tỷ lệ, độ dài, âm thanh và cắt ảnh từng cảnh vào `export/review`. Người hoặc Claude xem ảnh rồi điền `pass`, `fail` hoặc `unsure` vào `review.json`. Lệnh sau viết bản tổng kết và `export/muse_fixes.md`, mỗi video lỗi một tin nhắn yêu cầu sửa:
+
+```powershell
+node scripts\review-video.mjs output\du_an
+node scripts\review-video.mjs output\du_an --finish
+```
+
+`scripts/muse.mjs` ghi lại tin đã gửi trong `export/muse_log.json` và không gửi trùng.
+
 Cảnh nào chưa có footage thì brief ghi `fallback_asset_id` (asset tạm). Muse dùng asset này để làm bản đầu ngay; có footage thật thì làm lại.
 
 ## Dùng

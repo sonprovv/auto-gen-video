@@ -1,0 +1,31 @@
+# Story mode (`rca briefs --ai-story --no-voiceover`)
+
+Plain UI-only ads felt flat to this user. They want small stories with AI people and settings, on-screen text and music only, and enough scenes.
+
+The prompt adds rules 9–10; the check enforces them.
+
+- **Scenario per brief.** `setting` gives place, time, light and mood. `situation` is an everyday moment the profile's audience knows: a feeling or small problem, then discovering the app, then the payoff and a reaction. Use a different situation per concept, and make it readable without words.
+- **Scene sources.** Every scene gets `"source"`:
+  - `ai`: people and settings Muse generates;
+  - `app`: real assets;
+  - `graphic`: text cards and the end card.
+- **Minimums.** At least 2 `ai` scenes, and at least one `app` demo with a real screenshot or recording. At least 5 scenes for 15 s, none longer than 4 s.
+- **AI scenes never draw the app UI.** Show the phone from the back, blur its screen, cut to an `app` scene, or composite the real screenshot onto the screen (then set `asset_id`).
+- **Characters.** Design them for the situation, the way the user's reference KOC prompt does. Declare them once in top-level `characters`, then put their ids in each scene's `character_ids`. Use at most 3 per batch.
+  - `character_id`: a short ASCII name, e.g. `mai`.
+  - `role`: what they are in the story.
+  - `description`: a fictional adult (18+). Give gender, age, build, face shape, hair style and colour, eye colour, skin, and personality, in enough detail to generate an original photo.
+  - `wardrobe`: trendy Gen-Z fashion that suits the app's audience. Crop tops, off-shoulder tops, shorts or bike shorts and sneakers are fine. Never underwear, swimwear or suggestive poses.
+  - Never base a character on a real or famous person.
+- **Prompt text.** `prompt_en` names characters by id. The export adds the line that keeps each one identical to their character sheet, and the no-voice line.
+- **No voice.** Set every `voiceover` and the brief's `voice` to null. Keep on-screen text short enough to read during its scene. `music` describes the beat per section.
+
+## Getting characters right
+
+The character photo decides whether the whole batch looks real, and it took three rounds to learn this:
+
+- **"Không thật" (fake).** Idealised words ("large round eyes", "full lips") and a studio setup gave a glassy AI portrait. Write ordinary features with 1–2 real quirks, such as a mole, uneven brows or a crooked tooth.
+- **Real but plain.** The next try looked real, but the user wanted more appeal. Aim for a naturally pretty young creator or KOC: light makeup, styled hair, trendy outfit, flattering daylight, real skin.
+- **Age.** Characters are adults who look 19–22, with the age stated. Never make a teen character in revealing clothes, even if asked; explain and offer a young adult instead.
+
+Muse can film hands and phones, but the screen it draws is not the real app. That is why real UI stays in `app` scenes.

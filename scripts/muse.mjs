@@ -4,26 +4,31 @@
 // the repo's .env (gitignored) and `@playwright/mcp` in node_modules.
 //
 //   node scripts/muse.mjs steps  <muse_batch.md|muse_characters.md>
-//   node scripts/muse.mjs draft  <file.md> [--step N] [--attach f1,f2] [--thread new|URL] [--send] [--shot out.png]
-//   node scripts/muse.mjs read   [--thread URL] [--chars 4000] [--shot out.png]
+//   node scripts/muse.mjs draft  <file.md> [--step N] [--attach f1,f2|dir] [--thread new|URL] [--send] [--again] [--shot out.png]
+//   node scripts/muse.mjs sent   <file.md> --step N [--thread URL]      (the user pressed Send: log it)
+//   node scripts/muse.mjs read   [export dir] [--thread URL] [--chars 4000] [--shot out.png]
 //   node scripts/muse.mjs download <outdir> [--thread URL] [--wait 60]
 //
 // draft fills the Muse message box (and attaches files) in a new tab and
 // leaves it open for the user to check and send. It only presses Send with
 // --send, which the skill passes after the user has approved that message.
-// Every run opens its own tab; read/download close it when done.
+// A sent message is logged in muse_log.json next to the file and refused the
+// second time unless --again. Without --thread, the chat saved in
+// muse_thread.txt is used. Every run opens its own tab; read/download close it.
 
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync, utimesSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { messagesIn, recordSent, savedThread, saveThread, sentEntry } from "./muse-files.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MUSE = "https://muse.ai/";
 
 function usage(msg) {
   if (msg) console.error(msg);
-  console.error(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(4, 9).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+  console.error(readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(4, 10).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
   process.exit(2);
 }
 
@@ -39,15 +44,6 @@ function parseArgs(argv) {
     } else out._.push(a);
   }
   return out;
-}
-
-/** Messages in an export file: the blocks between "---" lines. */
-export function messagesIn(text) {
-  const parts = text.replace(/\r\n/g, "\n").split(/\n---\n/);
-  if (parts.length === 2) return [parts[1].trim()]; // muse_batch.md: everything below the line
-  const msgs = [];
-  for (let i = 1; i < parts.length; i += 2) msgs.push(parts[i].trim());
-  return msgs.filter(Boolean);
 }
 
 // ---------- minimal MCP stdio client ----------
@@ -145,24 +141,38 @@ async function withMuse(fn, { keepOpen = false, thread } = {}) {
 }
 
 // ---------- commands ----------
-/** The chat saved by an earlier --send for this export folder, if any. */
-function savedThread(file) {
-  const f = join(dirname(resolve(file)), 'muse_thread.txt');
-  return existsSync(f) ? readFileSync(f, 'utf8').trim() : undefined;
-}
-
 async function cmdSteps(file) {
   const msgs = messagesIn(readFileSync(file, "utf8"));
-  msgs.forEach((m, i) => console.log(`${i + 1}. ${m.split("\n")[0].slice(0, 110)} (${m.length} chars)`));
+  msgs.forEach((m, i) => console.log(`${i + 1}. ${sentEntry(file, m) ? "[sent] " : ""}${m.split("\n")[0].slice(0, 110)} (${m.length} chars)`));
 }
 
-async function cmdDraft(file, opts) {
+function pickMessage(file, opts) {
   const msgs = messagesIn(readFileSync(file, "utf8"));
   const step = Number(opts.step || 1);
   const text = msgs[step - 1];
   if (!text) usage(`${file} has ${msgs.length} message(s); --step ${step} does not exist`);
-  const attach = opts.attach ? String(opts.attach).split(",").map((f) => resolve(f.trim())) : [];
-  for (const f of attach) if (!existsSync(f)) usage(`attachment not found: ${f}`);
+  return { msgs, step, text };
+}
+
+/** The user pressed Send in the tab: log it so it is not sent again. */
+function cmdSent(file, opts) {
+  if (!opts.step) usage("sent needs --step N");
+  const { step, text } = pickMessage(file, opts);
+  if (opts.thread && !/^https:\/\/muse\.ai\/.*thread\/(?!new)/.test(opts.thread)) usage("sent: --thread must be the chat's own https://muse.ai/thread/... URL");
+  const url = opts.thread || savedThread(dirname(resolve(file)));
+  if (opts.thread) saveThread(dirname(resolve(file)), url);
+  if (!sentEntry(file, text)) recordSent(file, step, text, url);
+  console.log(`step ${step} logged as sent${url ? ` in ${url}` : "; no chat URL known, pass --thread"}`);
+}
+
+async function cmdDraft(file, opts) {
+  const { msgs, step, text } = pickMessage(file, opts);
+  const before = sentEntry(file, text);
+  if (before && !opts.again) throw new Error(`step ${step} was already sent at ${before.at}; pass --again only if the user wants it sent twice`);
+  const attach = (opts.attach ? String(opts.attach).split(",") : []).map((f) => resolve(f.trim())).flatMap((f) => {
+    if (!existsSync(f)) usage(`attachment not found: ${f}`);
+    return statSync(f).isDirectory() ? readdirSync(f).map((n) => join(f, n)).filter((n) => statSync(n).isFile()) : [f];
+  });
   await withMuse(
     async (s) => {
       if (attach.length) {
@@ -186,14 +196,19 @@ async function cmdDraft(file, opts) {
           await page.waitForTimeout(4000);
           return (await box.inputValue()).length === 0;
         }`);
-        console.log(sent ? "sent" : "NOT SENT: the box still has text; check the tab");
+        if (!sent) {
+          if (opts.shot) await s.shot(resolve(opts.shot));
+          throw new Error("NOT SENT: the box still has text; take a look at the chat before trying again");
+        }
+        console.log("sent");
+        // Log at once: a failure further down must not lead to a second send.
+        recordSent(file, step, text, opts.thread && opts.thread !== "new" ? opts.thread : savedThread(dirname(resolve(file))));
         // A new chat gets its own URL once the first message is sent; keep
         // it next to the export so later steps go to the same chat.
         await s.code("async (page) => { await page.waitForTimeout(3000); return 1; }");
         const url = await s.code("async (page) => page.url()");
         if (url && /\/thread\/(?!new)/.test(url)) {
-          const f = join(dirname(resolve(file)), "muse_thread.txt");
-          writeFileSync(f, url + "\n");
+          const f = saveThread(dirname(resolve(file)), url);
           console.log(`thread: ${url} (saved to ${f})`);
         }
       } else {
@@ -201,11 +216,11 @@ async function cmdDraft(file, opts) {
       }
       if (opts.shot) await s.shot(resolve(opts.shot));
     },
-    { keepOpen: !opts.send, thread: opts.thread ?? savedThread(file) },
+    { keepOpen: !opts.send, thread: opts.thread ?? savedThread(dirname(resolve(file))) },
   );
 }
 
-async function cmdRead(opts) {
+async function cmdRead(dir, opts) {
   const n = Number(opts.chars || 4000);
   await withMuse(async (s) => {
     const r = await s.code(`async (page) => {
@@ -221,7 +236,7 @@ async function cmdRead(opts) {
     console.log(v.tail);
     console.log(`\n[videos loaded in view: ${v.videos_loaded}; loading: ${JSON.stringify(v.loading)}]`);
     if (opts.shot) await s.shot(resolve(opts.shot));
-  }, { thread: opts.thread });
+  }, { thread: opts.thread ?? (dir && savedThread(dir)) });
 }
 
 async function cmdDownload(outdir, opts) {
@@ -233,6 +248,7 @@ async function cmdDownload(outdir, opts) {
     // shows up. 480x480 clips are Muse's avatar.
     const seen = new Set();
     let idx = 0;
+    const started = Date.now();
     let prev = null;
     let still = 0;
     await s.code(`async (page) => { await page.waitForTimeout(${wait}); return 1; }`);
@@ -256,14 +272,26 @@ async function cmdDownload(outdir, opts) {
           function: `async () => { const u = new Uint8Array(await (await fetch(${JSON.stringify(v.src)})).arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }`,
         })).value;
         const slug = (v.group || "video").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "video";
-        const name = `${String(++idx).padStart(2, "0")}_${slug}_${v.w}x${v.h}.mp4`;
-        writeFileSync(join(outdir, name), Buffer.from(b64, "base64"));
+        const data = Buffer.from(b64, "base64");
+        // Named by content, so a later run adds new versions and never
+        // overwrites or duplicates one.
+        const name = `${slug}_${v.w}x${v.h}_${createHash("sha256").update(data).digest("hex").slice(0, 6)}.mp4`;
+        idx++;
+        if (existsSync(join(outdir, name))) {
+          console.log(`already have ${name}`);
+          continue;
+        }
+        writeFileSync(join(outdir, name), data);
+        // The chat is read newest first; keep that order in the file times,
+        // because review-video.mjs takes the newest version of a creative.
+        const when = new Date(started - idx * 1000);
+        utimesSync(join(outdir, name), when, when);
         console.log(`saved ${name} (${Math.round((b64.length * 0.75) / 1024)} KB, ${Math.round(v.d * 10) / 10}s)`);
       }
     }
     console.log(`done: ${idx} video(s) in ${outdir}`);
     if (!idx) console.log("no video loaded; if your own Muse tab is open, close it and retry (Muse seems to stream media to one tab)");
-  }, { thread: opts.thread });
+  }, { thread: opts.thread ?? savedThread(outdir) });
 }
 
 const args = parseArgs(process.argv.slice(2));
@@ -271,7 +299,8 @@ const [cmd, target] = args._;
 try {
   if (cmd === "steps" && target) await cmdSteps(target);
   else if (cmd === "draft" && target) await cmdDraft(target, args);
-  else if (cmd === "read") await cmdRead(args);
+  else if (cmd === "sent" && target) cmdSent(target, args);
+  else if (cmd === "read") await cmdRead(target, args);
   else if (cmd === "download" && target) await cmdDownload(target, args);
   else usage();
 } catch (e) {
