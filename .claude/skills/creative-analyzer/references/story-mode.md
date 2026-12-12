@@ -29,8 +29,26 @@ The user wants many different situations, not one story told three ways. Per bat
 - **Tie each story to one verified feature** so the variants test different reasons to install: buddies, patterns, colours and percent, ready-made sets, "on every screen", shortcuts (screenshot, lock, home…).
 - **Vary the hook type** across concepts: an awkward or funny moment, a tease from a friend, a problem caption, a mood shot, a snatch-the-phone gag.
 - **Rotate the cast**: solo, two friends, a new acquaintance, a group of three (at most 3 characters per batch).
-- Each concept is exported in all ratios, so 9 concepts give 27 videos.
+- Each concept is exported in all ratios, so 13 concepts give 39 videos.
 - Writing many briefs by hand is error-prone: generate them with a small node script in the scratchpad that builds the storyboard timings, `asset_ids` and `prompt_en` from a compact scene list, then run `rca check`.
+
+## Story content vs app content
+
+Keep two layers apart in every brief:
+
+- **The story** (`ai` scenes): people, places, style and culture chosen to catch the audience. It may be anime-styled, fandom-themed or comic. It does not have to be a feature of the app.
+- **The app** (`app` scenes): only the real UI and the app's own buddies, from attached assets. Never put story characters into the app UI or the status bar, never claim the app contains them, and never imply a partnership or endorsement.
+
+Do not drop a creative idea because its story uses a theme the app itself lacks. Judge the rights to each story element separately, warn specifically, and offer the closest safe version.
+
+## Anime and fandom stories
+
+The user targets anime fans. Default to a few anime concepts per batch (about 4 of 13), mixed with everyday ones.
+
+- **Fine by default**: anime or chibi art style (a style is not owned), fan culture (cons, cosplay of original designs, merch shelves of original figures, binge nights, drawing an OC), common tropes (magical-girl transformation, rooftop at sunset, sweat-drop gags), original anime characters designed for the ad, and the cast redrawn in anime style with their identity kept (hair, eyes, outfit, mark).
+- **Needs a licence**: a franchise character by name or a recognisable lookalike (signature costume, scar, colours), and franchise logos, titles or music. Commercial ads get no fan-art exemption; TikTok and Meta reject unlicensed IP and rights holders can file takedowns against the ad account and the store listing. Allow such a character only if `profile.licensed_ip` lists the franchise; otherwise replace it with an original character in the same vibe and say so in the report.
+- Shows on screens in the story (TV, laptop) play an anime-style show with original characters, never a real series.
+- The negative prompt bans existing franchise characters and lookalikes, allows anime style and the original characters described, and bans any anime character in the app UI or status bar. Add the matching acceptance criterion.
 
 ## Getting characters right
 

@@ -48,7 +48,7 @@ Ask once only for what is missing and cannot be found.
 - **Assets** (optional). A folder of real logo, screenshots and screen recordings.
 - **Defaults** unless the user says otherwise:
   - 5 references;
-  - 9 concepts in story mode (3 for plain UI ads), each a different everyday situation; see "Scenario variety" in `references/story-mode.md`;
+  - 13 concepts in story mode (3 for plain UI ads): about 9 everyday situations and 4 anime-fan stories, each different; see "Scenario variety" and "Anime and fandom stories" in `references/story-mode.md`;
   - 15 s;
   - ratios 9:16, 16:9 and 1:1;
   - **story mode**: `--ai-story --no-voiceover`. Each ad tells a short situation with AI-generated people and settings around the real app footage, with on-screen text and music only. This user asked for it; drop it only if they ask for plain UI ads.
@@ -162,14 +162,14 @@ This is allowed when adb is connected: `%LOCALAPPDATA%\Android\Sdk\platform-tool
 ## 6. Creative DNA (Template B)
 
 ```
-target/release/rca.exe dna output/<slug> --profile output/<slug>/profile.json --concepts 9
+target/release/rca.exe dna output/<slug> --profile output/<slug>/profile.json --concepts 13
 ```
 
 Read `output/<slug>/dna_prompt.md` and write `output/<slug>/creative_dna.txt`.
 
 - **Patterns.** Mark as `observed` only what the frames show. Explanations based on views are a `hypothesis`; name the confounds, such as posting date or organic reach. Record the views per reference in `notes`.
 - **not_transferable.** Always check for:
-  - licensed IP;
+  - franchise characters by name or recognisable lookalike, unless the profile's `licensed_ip` lists that franchise. Keep the appeal that made them work (anime style, fan culture, tropes) as transferable, rebuilt with original characters; see "Anime and fandom stories" in `references/story-mode.md`;
   - reposted creator clips or watermarks;
   - features or platforms the app does not have;
   - offers the profile does not back.
@@ -218,9 +218,9 @@ Muse gets the export as follows:
 
 Re-exporting deletes `export/creatives`, drafts included. Rerun step 9 after it.
 
-## 9. Draft videos (users expect to see a video)
+## 9. Draft videos (only when the user asks)
 
-Render a draft for each `ready` creative, at least the 9:16 ones:
+This user does not want draft MP4s made on Claude's own initiative: skip this step unless they ask for drafts, and delete any you made unasked. When asked, render a draft per `ready` creative, at least the 9:16 ones:
 
 ```
 node scripts/render-draft.mjs output/<slug>/export/creatives/c2_9x16 [--video-start 7]
@@ -248,7 +248,7 @@ Write the report in the user's language (Vietnamese for this user). If the reque
 - 3–5 DNA findings, including what must not be copied;
 - each concept with its status, and for `needs_assets`, exactly what to film or capture;
 - features seen in real screenshots that the listing does not confirm;
-- the export path, with `muse_characters.md`, `muse_batch.md`, one file of the 9:16 prompts (one section per concept, with its scenario in a line of Vietnamese) and the drafts attached (Telegram can send files). The user pastes these into Muse to generate the videos;
+- the export path, with `muse_characters.md`, `muse_batch.md` and one file of the 9:16 prompts (one section per concept, with its scenario in a line of Vietnamese) attached, file names prefixed with the app slug (Telegram can send files). The user pastes these into Muse to generate the videos;
 - while the user generates character photos and sends them back, review each one against its `form` (angle, proportions, face fields, marks, outfit, left/right) and fix as in "Getting characters right";
 - after step 11: how many videos passed, what is being fixed, and what the user should check by eye or ear.
 
@@ -258,4 +258,6 @@ Quote the `rca check` and `rca export` summary lines. Never claim a step passed 
 
 - Competitor ads often show iPhone lock screens or licensed characters. Neither carries over to an Android app with its own art.
 - Contact sheet labels sit in a strip above each frame. Status-bar detail is visible, so check it.
+- Before naming timestamps of a screen recording in briefs, make a 1 fps tile sheet of it and check every part for UI the profile bans. In Cutie Charge's recording the Buddy tab (0–6 s) shows banned toggles: the earlier batch used it by mistake. Restrict the prompt to safe seconds, take that feature from a screenshot, and render drafts with `--video-start` past the bad part.
+- If yt-dlp is missing but the references were downloaded before, reuse those files (write a `refs.json` with what is known) instead of stopping; an analysis of the same video (same `ref_id`) in `output/_archive` can be reused after checking it against the frames.
 - Do not send keystrokes to GUI windows, because they may land in the user's chat apps. Use the CLI, and `scripts/muse.mjs` for Muse; it targets its own tab.
